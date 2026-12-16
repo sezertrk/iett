@@ -270,7 +270,7 @@ async function collect(){
  async function scan(code){
    let rows;
    try{rows=await queryLine(code)}catch(e){if(code==="142A")console.log("IBB",e.message,e.cause?.code)}
-   if(!rows?.length)try{rows=await backup(code)}catch(e){if(code==="142A")console.log("backup",e.message,e.cause?.code)}
+   if(!rows?.length && process.env.GITHUB_ACTIONS!=="true")try{rows=await backup(code)}catch(e){if(code==="142A")console.log("backup",e.message,e.cause?.code)}
    if(!rows){failed.push(code);return}
    checked.push(code);
    const line=lineFor(code);
@@ -285,6 +285,7 @@ async function collect(){
      recent.set(t.bus,t); records.set(t.key,t); fixes++;
    }
  }
+ await scan(batch.shift());if(!checked.length)throw Error("İBB bağlantısı kurulamadı");
  for(let i=0;i<batch.length;i+=4)await Promise.all(batch.slice(i,i+4).map(scan));
  const rows=[...records.values()].sort((a,b)=>b.last-a.last).slice(0,7000);
  const meta={time:Date.now(),cursor:(old.cursor+24)%rest.length,checked,failed,fixes,unknown};

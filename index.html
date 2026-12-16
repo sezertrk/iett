@@ -2921,7 +2921,7 @@ function unusualLegs(t){
     get('deviceTrips').setAttribute('aria-pressed',String(!cloud));
     if(cloud)refreshArchive();
     const status=cloud?(readError?'Arşiv yenilenemedi · ':'')+(snapshot?
-      'Son tarama '+logDate.format(snapshot.time)+' '+logClock.format(snapshot.time)+' · '+snapshot.checked.length+'/28 hat yanıt verdi · '+snapshot.fixes+' yeni GPS · '+snapshot.rows.length+' kayıt'+(Date.now()-snapshot.time>900000?' · Tarama gecikti':''):
+      (snapshot.checked.length?'Son tarama ':'Kaynaklara ulaşılamadı · Son deneme ')+logDate.format(snapshot.time)+' '+logClock.format(snapshot.time)+' · '+snapshot.checked.length+'/28 hat yanıt verdi · '+snapshot.fixes+' yeni GPS · '+snapshot.rows.length+' kayıt'+(Date.now()-snapshot.time>900000?' · Tarama gecikti':''):
       reading?'Arşiv yükleniyor…':'Bu cihaz sekmesinde yerel kayıtları görebilirsiniz.'):(storageOK?'Bu tarayıcıdaki kayıtlar · 7 gün':'Geçici kayıtlar · Depolama kapalı');
     get('logStatus').textContent=status;
     const stats=get('logStats');

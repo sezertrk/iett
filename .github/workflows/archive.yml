@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   record:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
@@ -24,10 +24,6 @@ jobs:
             git fetch --depth=1 origin archive
             git show FETCH_HEAD:record.json > "$RUNNER_TEMP/record.json"
           fi
-      - name: Kaynak durumunu kontrol et
-        run: |
-          curl -sSL -o /dev/null -w "%{http_code}\n" --max-time 12 https://iettapi.pcislocked.net/v1/routes/142A/buses || true
-          curl -sSL -o /dev/null -w "%{http_code}\n" --max-time 12 https://api.ibb.gov.tr/iett/FiloDurum/SeferGerceklesme.asmx || true
       - run: node collect.cjs
       - name: Arşivi güncelle
         run: |
