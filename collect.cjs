@@ -19,7 +19,7 @@ async function queryLine(code){
   const base='https://api.ibb.gov.tr/iett/FiloDurum/SeferGerceklesme.asmx';
   const method='GetHatOtoKonum_json';
   const body='<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><GetHatOtoKonum_json xmlns="http://tempuri.org/"><HatKodu>'+code+'</HatKodu></GetHatOtoKonum_json></soap:Body></soap:Envelope>';
-  const res=await fetch(base,{method:'POST',signal:AbortSignal.timeout(3900),headers:{'Content-Type':'text/xml; charset=utf-8','SOAPAction':'"http://tempuri.org/'+method+'"'},body});
+  const res=await fetch(base,{method:'POST',signal:AbortSignal.timeout(6000),headers:{'Content-Type':'text/xml; charset=utf-8','SOAPAction':'"http://tempuri.org/'+method+'"'},body});
   if(!res.ok)throw Error('İBB '+res.status);
   const xml=await res.text(),text=xml.match(/<GetHatOtoKonum_jsonResult>([\s\S]*?)<\/GetHatOtoKonum_jsonResult>/)?.[1];
   if(!text)throw Error('İBB yanıtı boş');
@@ -40,7 +40,7 @@ function normalizeRows(code,rows){
   return [...buses.values()];
 }
 async function backup(code){
-  const r=await fetch('https://iettapi.pcislocked.net/v1/routes/'+encodeURIComponent(code)+'/buses',{signal:AbortSignal.timeout(4200),headers:{Accept:'application/json'}});
+  const r=await fetch('https://iettapi.pcislocked.net/v1/routes/'+encodeURIComponent(code)+'/buses',{signal:AbortSignal.timeout(9000),headers:{Accept:'application/json'}});
   if(!r.ok)throw Error('Yedek '+r.status);
   return matchBackup(code,await r.json());
 }
@@ -270,7 +270,7 @@ async function collect(){
  async function scan(code){
    let rows;
    try{rows=await queryLine(code)}catch(e){if(code==="142A")console.log("IBB",e.message,e.cause?.code)}
-   if(!rows?.length && process.env.GITHUB_ACTIONS!=="true")try{rows=await backup(code)}catch(e){if(code==="142A")console.log("backup",e.message,e.cause?.code)}
+   if(!rows?.length)try{rows=await backup(code)}catch(e){if(code==="142A")console.log("backup",e.message,e.cause?.code)}
    if(!rows){failed.push(code);return}
    checked.push(code);
    const line=lineFor(code);
