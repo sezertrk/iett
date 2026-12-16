@@ -20,18 +20,18 @@ async function read(code){
 }
 export async function scan(db,minute){
   const list=plan(minute),rows={},errors={};
-  let stop=false;
-  async function run(){
-    while(!stop&&list.length){
-      const code=list.shift();
+  await db.batch([db.prepare(schema),db.prepare('DELETE FROM scans WHERE minute<=?').bind(minute-1440),
+    db.prepare('INSERT OR IGNORE INTO scans VALUES (?,?)').bind(minute,JSON.stringify({minute,rows,errors,progress:true}))]);
+  while(list.length){
+    const group=list.splice(0,6);
+    await Promise.all(group.map(async code=>{
       try{rows[code]=await read(code)}
-      catch(e){errors[code]=e.message;if(e.message==='429')stop=true}
-    }
+      catch(e){errors[code]=e.message}
+    }));
+    const limited=Object.values(errors).includes('429');
+    await db.prepare('UPDATE scans SET payload=? WHERE minute=?').bind(JSON.stringify({minute,rows,errors,progress:!!list.length&&!limited}),minute).run();
+    if(limited)break;
   }
-  await Promise.all(Array.from({length:5},run));
-  const payload=JSON.stringify({minute,rows,errors});
-  await db.batch([db.prepare(schema),db.prepare('INSERT OR IGNORE INTO scans VALUES (?,?)').bind(minute,payload),
-    db.prepare('DELETE FROM scans WHERE minute<=?').bind(minute-1440)]);
 }
 export default {
   async scheduled(event,env){await scan(env.DB,Math.floor(event.scheduledTime/60000))},
@@ -44,11 +44,11 @@ export default {
       const item=await env.DB.prepare('SELECT payload FROM scans ORDER BY minute DESC LIMIT 1').first();
       if(!item)return Response.json({durum:'İlk tarama bekleniyor'});
       const x=JSON.parse(item.payload);
-      return Response.json({zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)});
+      return Response.json({durum:x.progress?'Tarama başladı':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)});
     }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);
     if(!Number.isSafeInteger(after))return new Response('Invalid minute',{status:400});
-    const result=await env.DB.prepare('SELECT payload FROM scans WHERE minute>? ORDER BY minute LIMIT 15').bind(after).all();
+    const result=await env.DB.prepare('SELECT payload FROM scans WHERE minute>? AND COALESCE(json_extract(payload, \'$.progress\'),0)=0 ORDER BY minute LIMIT 15').bind(after).all();
     return new Response('['+result.results.map(x=>x.payload).join(',')+']',{headers});
   }
 };
