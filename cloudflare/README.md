@@ -4,4 +4,4 @@
 
 Workers Free seçin. D1 için DB bağlantısını koruyun. Ücretli plan veya gizli anahtar gerekmez. Worker /status adresinde son dakika, yanıt veren hat ve araç sayısı görünür. Cron tetikleyicisinin başlaması 15 dakika sürebilir.
 
-Her dakika 142A, 142, 142B, 146 ve dönüşümlü 86 ana hat sorgulanır. 807 dönüşümlü hat 9 veya 10 dakikada bir taranır. D1 en son 24 saatin herkese açık İBB gözlemlerini tutar. /scans?after= ile Unix dakika değerinden sonraki 15 tur alınır. Özel Google Drive dosyalarına erişim yoktur. Kaynak servis veya ücretsiz CPU sınırı taramayı kesintiye uğratabilir.
+Her dakika 142A, 142, 142B, 146 ve dönüşümlü 137 ana hat sorgulanır. 807 dönüşümlü hat en geç 6 dakikada taranır. Üç grup için beş cron tetikleyicisi kullanılır. Servis hataları ve eksik turlar bu süreyi uzatabilir. D1 en son 24 saatin herkese açık İBB gözlemlerini tutar. /scans?after= ile Unix dakika değerinden sonraki 15 tur alınır. Özel Google Drive dosyalarına erişim yoktur. Kaynak servis veya ücretsiz CPU sınırı taramayı kesintiye uğratabilir.
