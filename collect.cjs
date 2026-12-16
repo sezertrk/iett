@@ -269,8 +269,8 @@ async function collect(){
  let fixes=0,unknown=0;
  async function scan(code){
    let rows;
-   try{rows=await queryLine(code)}catch{}
-   if(!rows?.length)try{rows=await backup(code)}catch{}
+   try{rows=await queryLine(code)}catch(e){if(code==="142A")console.log("IBB",e.message,e.cause?.code)}
+   if(!rows?.length)try{rows=await backup(code)}catch(e){if(code==="142A")console.log("backup",e.message,e.cause?.code)}
    if(!rows){failed.push(code);return}
    checked.push(code);
    const line=lineFor(code);
