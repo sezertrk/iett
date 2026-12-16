@@ -37,10 +37,10 @@ export default {
   async scheduled(event,env){await scan(env.DB,Math.floor(event.scheduledTime/60000))},
   async fetch(request,env){
     const u=new URL(request.url);
-    if(request.method!=='GET'||!['/','/scans'].includes(u.pathname))return new Response('Not found',{status:404});
+    if(request.method!=='GET'||!['/','/status','/scans'].includes(u.pathname))return new Response('Not found',{status:404});
     await env.DB.prepare(schema).run();
     const headers={'Access-Control-Allow-Origin':'https://sezertrk.github.io','Content-Type':'application/json; charset=utf-8','Cache-Control':'public, max-age=20'};
-    if(u.pathname==='/'){
+    if(u.pathname!=='/scans'){
       const item=await env.DB.prepare('SELECT payload FROM scans ORDER BY minute DESC LIMIT 1').first();
       if(!item)return Response.json({durum:'İlk tarama bekleniyor'});
       const x=JSON.parse(item.payload);
