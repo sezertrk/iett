@@ -6,6 +6,7 @@ const DB={prepare(q){return {args:[],bind(...a){this.args=a;return this},run(){r
 const get=async path=>(await app.fetch(new Request('https://example.org/'+path),{DB})).json();
 for(let m=0;m<807;m++){
   const group=plan(m);
+  assert.equal(new Set(Array.from({length:20},(_,i)=>plan(m+i).slice(0,45)).flat()).size,811);
   assert.equal(new Set(group).size,90);
   assert.deepEqual(group.slice(0,4),['142A','142','142B','146']);
   assert.equal(new Set(Array.from({length:10},(_,i)=>plan(m+i)).flat()).size,811);

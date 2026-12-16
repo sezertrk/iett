@@ -3,7 +3,10 @@ const fixed=['142A','142','142B','146'];
 const rest=lines.filter(c=>!fixed.includes(c));
 const rotating=86;
 export function plan(minute){
-  return fixed.concat(Array.from({length:rotating},(_,i)=>rest[(minute*rotating+i)%rest.length]));
+  // A single partition still covers every route if its partner misses a trigger.
+  // In ten minutes the first covers offsets 0..409, the second 410..823.
+  const slice=(start,n)=>Array.from({length:n},(_,i)=>rest[(minute*41+start+i)%rest.length]);
+  return fixed.concat(slice(0,41),slice(410,45));
 }
 const schema='CREATE TABLE IF NOT EXISTS scans (minute INTEGER PRIMARY KEY, payload TEXT NOT NULL)';
 async function alternate(code){
