@@ -1198,6 +1198,8 @@ footer a { text-underline-offset: 2px; }
       <div class="view-bar">
         <button id="cloudTrips" aria-pressed="true">GitHub arşivi</button>
         <button id="deviceTrips" aria-pressed="false">Bu cihaz</button>
+        <button id="driveOpen" aria-pressed="false" title="Drive klasöründen veya indirilenlerden günlük JSON seç">Drive dosyası aç</button>
+        <input id="driveFile" type="file" accept=".json,application/json" hidden>
         <button id="allTrips" aria-pressed="true">Seferler</button>
         <button id="exceptionTrips" aria-pressed="false">Anomaliler</button>
         <button type="button" id="newFirst" aria-pressed="true">Kalkış · En geç</button>
@@ -2850,7 +2852,7 @@ function unusualLegs(t){
   }
   let departureOrder="desc";
   function openBook(t){
-    if(t)cloud=false;
+    if(t){cloud=false;driveData=null;}
     branchChoice.clear();fivePanel("");
     resetLog();
     if(t){
@@ -2885,7 +2887,21 @@ function unusualLegs(t){
     reading=false;
     if(journal.open && cloud){renderedList=renderedKey='';renderBook()}
   }
-  function sourceChoice(useCloud){
+  let driveData=null;
+  get('driveOpen').onclick=()=>get('driveFile').click();
+  get('driveFile').onchange=async e=>{
+    const file=e.target.files[0];e.target.value='';
+    if(!file)return;
+    try{
+      if(file.size>25000000)throw Error();
+      const obj=JSON.parse(await file.text());
+      if(!Array.isArray(obj.rows)||!obj.rows.every(t=>t&&routeByCode.has(t.code)&&typeof t.bus==='string'&&typeof t.key==='string'&&typeof t.branch==='string'&&Number.isFinite(t.start)&&Number.isFinite(t.last)&&t.events&&t.stats))throw Error();
+      resetLog();
+      sourceChoice(false,{name:file.name,rows:obj.rows});
+    }catch{get('logStatus').textContent='Dosya açılamadı. İETT arşivinden günlük JSON seçin.'}
+  };
+  function sourceChoice(useCloud,drive=null){
+    driveData=drive;
     cloud=useCloud;page=0;chosenKey=focusId=renderedKey=renderedList='';
     if(readError)attempt=0;
     renderBook();
@@ -2894,7 +2910,7 @@ function unusualLegs(t){
   get('deviceTrips').onclick=()=>sourceChoice(false);
   function localRecords(p){
     const codes=p.lines.split(','),k=categories[p.sort];
-    const records=(cloud?(snapshot?.rows||[]):[...book.values()]).filter(t=>(!p.lines||codes.includes(t.code)||codes.includes(t.route)) &&
+    const records=(driveData?driveData.rows:cloud?(snapshot?.rows||[]):[...book.values()]).filter(t=>(!p.lines||codes.includes(t.code)||codes.includes(t.route)) &&
       (!p.day || p.day===pageDay(Math.abs(t.departure)||t.start)) && compact(t.bus).includes(compact(p.bus)) && (['alerts','early','late','interval'].includes(p.sort)?score(t):(!k||(['slow','wait','delay','gap','offroute'].includes(p.sort)?t.stats?.[k]>=300000:t.stats?.[k]!=null))));
     const sign=['fast','short'].includes(p.sort)?1:-1;
     if(p.departure)records.sort((a,b)=>Number(!a.departure)-Number(!b.departure)||
@@ -2918,9 +2934,9 @@ function unusualLegs(t){
     shownTrips=result.rows;
     const total=result.total;
     get('cloudTrips').setAttribute('aria-pressed',String(cloud));
-    get('deviceTrips').setAttribute('aria-pressed',String(!cloud));
+    get('deviceTrips').setAttribute('aria-pressed',String(!cloud&&!driveData));get('driveOpen').setAttribute('aria-pressed',String(!!driveData));
     if(cloud)refreshArchive();
-    const status=cloud?(readError?'Arşiv yenilenemedi · ':'')+(snapshot?
+    const status=driveData?'Dosya · '+driveData.name+' · '+driveData.rows.length+' kayıt · Yenilemek için tekrar açın':cloud?(readError?'Arşiv yenilenemedi · ':'')+(snapshot?
       (snapshot.checked.length?'Son tarama ':'Kaynaklara ulaşılamadı · Son deneme ')+logDate.format(snapshot.time)+' '+logClock.format(snapshot.time)+' · '+snapshot.checked.length+'/28 hat yanıt verdi · '+snapshot.fixes+' yeni GPS · '+snapshot.rows.length+' kayıt'+(Date.now()-snapshot.time>3900000?' · Tarama gecikti':''):
       reading?'Arşiv yükleniyor…':'Bu cihaz sekmesinde yerel kayıtları görebilirsiniz.'):(storageOK?'Bu tarayıcıdaki kayıtlar · 7 gün':'Geçici kayıtlar · Depolama kapalı');
     get('logStatus').textContent=status;
