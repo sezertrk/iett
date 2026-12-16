@@ -1252,7 +1252,7 @@ footer a { text-underline-offset: 2px; }
       <details class="journal-help"><summary>GPS saatleri ve hesaplama yöntemi</summary>
         <p>Ardışık iki durak arasında 5 dakika ve üzeri uyarı üretir. GPS boşluğu varsa neden belirlenemez. İlk duraktan ayrılış, dosyadaki aynı güzergâh ve gün tipinin en yakın tarifesiyle karşılaştırılır. 5–10 dakika fark uyarı, 10 dakikanın üzeri belirgin sapma sayılır. Araç ile planlı sefer eşleşmesi kesin değildir.</p><p>İstanbul saati kullanılır. Gün, ilk gözlem tarihinde başlar. GPS durak yakınındaki konum saatidir. ≈ tahmin, — eksik kayıttır. Tam sefer için kalkış ve varış gözlemi, en az %80 durak kaydı ve en fazla 150 saniyelik veri aralığı gerekir.</p>
         <p>Uç değerler filtrelenmiş gruptaki sıralamayı gösterir. İki tahmine dayanan, 5 saniyeden kısa veya 60 dakikadan uzun aralıklar ile fiziksel olarak tutarsız hızlar elenir. Bekleme, rota dışı süre ve GPS kesintisi uyarısı 5 dakikadan başlar. Trafik yorumu aynı güzergâhta aynı durak çiftinden 15 dakika önce veya sonra geçen en az iki başka otobüsün GPS sürelerine dayanır. Doğrudan yol ölçümü değildir. Trafik veya seyrek sorgulama da bu sonuçlara yol açabilir.</p>
-        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Seçili hatlar sayfa açıkken yaklaşık 10 saniyede bir sorgulanır. GitHub arşivi her taramada 142A, 142, 142B ve 146 hatlarını ve dönüşümlü 24 hattı tarar. Taramalar gecikebilir. Eksik GPS verisi seferin yapılmadığını göstermez. Arşiv en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
+        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Seçili hatlar yaklaşık 10 saniyede bir sorgulanır. Bu cihazda canlı takip açıkken her dakika 142A, 142, 142B, 146 ve sıradaki 6 hat kontrol edilir. Tarayıcı arka planda taramayı yavaşlatabilir. GitHub arşivi her taramada 142A, 142, 142B ve 146 hatlarını ve dönüşümlü 24 hattı tarar. Taramalar gecikebilir. Eksik GPS verisi seferin yapılmadığını göstermez. Arşiv en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
       </details>
     </div>
   </dialog>
@@ -2950,7 +2950,7 @@ function unusualLegs(t){
     const status=driveData?'Dosya · '+driveData.name+' · '+driveData.rows.length+' kayıt · Yenilemek için tekrar açın':cloud?(readError?'Arşiv yenilenemedi · ':'')+(snapshot?
       (snapshot.checked.length?'Son tarama ':'Kaynaklara ulaşılamadı · Son deneme ')+logDate.format(snapshot.time)+' '+logClock.format(snapshot.time)+' · '+snapshot.checked.length+'/28 hat yanıt verdi · '+snapshot.fixes+' yeni GPS · '+snapshot.rows.length+' kayıt'+(Date.now()-snapshot.time>3900000?' · Tarama gecikti':''):
       reading?'Arşiv yükleniyor…':'Bu cihaz sekmesinde yerel kayıtları görebilirsiniz.'):(storageOK?'Bu tarayıcıdaki kayıtlar · 7 gün':'Geçici kayıtlar · Depolama kapalı');
-    get('logStatus').textContent=status;
+    get('logStatus').textContent=status+(!cloud&&!driveData&&liveEnabled?minuteNote:'');
     const stats=get('logStats');
     stats.replaceChildren();
     for(const [label,value] of [['Kayıt',total],['Tam sefer',result.complete],['En uzun',duration(result.longest)],['En kısa',duration(result.shortest)]]){
@@ -3353,6 +3353,35 @@ async function loadVehicles(line) {
     if (streetsEnabled) setStreets(true);
   });
   setInterval(refreshVehicles, pollInterval);
+  const priorityCodes=['142A','142','142B','146'];
+  const rotatingCodes=routes.filter(r=>!r.base&&!priorityCodes.includes(r.code)).map(r=>r.code);
+  let minuteBusy=false,minuteNote='';
+  async function minuteScan(){
+    if(minuteBusy||!liveEnabled||!navigator.onLine)return;
+    minuteBusy=true;
+    const offset=Math.floor(Date.now()/60000)*6;
+    const codes=priorityCodes.concat(Array.from({length:6},(_,i)=>rotatingCodes[(offset+i)%rotatingCodes.length]));
+    let checked=0;
+    try{
+      async function scan(code){
+        const existing=selected.get(code);
+        if(existing && !existing.failed && Date.now()-existing.checkedAt<20000){checked++;return}
+        const rows=await fetchRouteData(code,'buses',new AbortController());
+        if(!liveEnabled)return;
+        const line=makeSelection(routeByCode.get(code));
+        for(const r of matchBackup(code,rows)){
+          const v=line.variants.find(x=>x[7]===r.route_variant);
+          if(v)trackBus(line,v,r,r.latitude,r.longitude,r.gps);
+        }
+        checked++;
+      }
+      for(let i=0;i<codes.length && liveEnabled;i+=3)await Promise.allSettled(codes.slice(i,i+3).map(scan));
+      minuteNote=' · Dakikalık tarama '+logClock.format(Date.now())+' · '+checked+'/10 hat yanıt verdi';
+      updateBookStatus();
+    }finally{minuteBusy=false}
+  }
+  setInterval(minuteScan,60000);
+
 
   function scheduleRowTime(value) {
     const match = String(value ?? '').trim().match(/^(\d{1,2})[:.]([0-5]\d)(?::[0-5]\d)?$/);
