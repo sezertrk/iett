@@ -57,7 +57,19 @@ export default {
       const item=await env.DB.prepare('SELECT payload FROM scans ORDER BY minute DESC LIMIT 1').first();
       if(!item)return Response.json({durum:'İlk tarama bekleniyor'});
       const x=JSON.parse(item.payload);
-      return Response.json({tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'İkinci grup bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)});
+      const fresh=new Set(),all=new Set();
+      for(const observations of Object.values(x.rows)){
+        for(const [id,,stamp] of observations){
+          all.add(id);
+          let gps=Date.parse(String(stamp));
+          const ref=x.minute*60000+30000;
+          if(gps>ref+60000 && /[+]0000$/.test(stamp))gps-=10800000;
+          if(gps>=ref-300000 && gps<=ref+30000)fresh.add(id);
+        }
+      }
+      const coverage=await env.DB.prepare(`SELECT count(DISTINCT j.key) AS n FROM scans s,
+        json_each(s.payload,'$.rows') j WHERE s.minute BETWEEN ? AND ?`).bind(x.minute-9,x.minute).first();
+      return Response.json({son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'İkinci grup bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)});
     }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);
     if(!Number.isSafeInteger(after))return new Response('Invalid minute',{status:400});

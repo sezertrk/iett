@@ -25,3 +25,4 @@ assert.equal((await get('scans?after='+(m-1))).length,1);
 globalThis.fetch=async()=>new Response('',{status:429});
 await scan(DB,m+1,0);await scan(DB,m+1,1);
 assert.equal((await get('status')).durum,'Servis sınırı');
+assert.equal((await get('status')).son10DakikaHat,90);
