@@ -1,8 +1,9 @@
 import lines from './lines.json' with {type:'json'};
 const fixed=['142A','142','142B','146'];
 const rest=lines.filter(c=>!fixed.includes(c));
+const rotating=41;
 export function plan(minute){
-  return fixed.concat(Array.from({length:32},(_,i)=>rest[(minute*32+i)%rest.length]));
+  return fixed.concat(Array.from({length:rotating},(_,i)=>rest[(minute*rotating+i)%rest.length]));
 }
 const schema='CREATE TABLE IF NOT EXISTS scans (minute INTEGER PRIMARY KEY, payload TEXT NOT NULL)';
 async function read(code){
@@ -29,6 +30,7 @@ export async function scan(db,minute){
   await db.batch([db.prepare(schema),db.prepare('DELETE FROM scans WHERE minute<=?').bind(minute-1440),
     db.prepare('INSERT OR IGNORE INTO scans VALUES (?,?)').bind(minute,JSON.stringify({minute,rows,errors,progress:true}))]);
   let source='ibb';
+  const started=Date.now();
   try{rows[list[0]]=await read(list[0]);list.shift()}
   catch{source='alternate'}
   while(list.length){
@@ -38,7 +40,8 @@ export async function scan(db,minute){
       catch(e){errors[code]=e.message}
     }));
     const limited=Object.values(errors).includes('429');
-    await db.prepare('UPDATE scans SET payload=? WHERE minute=?').bind(JSON.stringify({minute,rows,errors,source,progress:!!list.length&&!limited}),minute).run();
+    if(!limited && list.length && list.length!==15)continue;
+    await db.prepare('UPDATE scans SET payload=? WHERE minute=?').bind(JSON.stringify({minute,rows,errors,source,target:fixed.length+rotating,elapsed:Date.now()-started,progress:!!list.length&&!limited}),minute).run();
     if(limited)break;
   }
 }
@@ -53,7 +56,7 @@ export default {
       const item=await env.DB.prepare('SELECT payload FROM scans ORDER BY minute DESC LIMIT 1').first();
       if(!item)return Response.json({durum:'İlk tarama bekleniyor'});
       const x=JSON.parse(item.payload);
-      return Response.json({kaynak:x.source,durum:x.progress?'Tarama başladı':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)});
+      return Response.json({kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.progress?'Tarama başladı':Object.values(x.errors).includes('429')?'Servis sınırı':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)});
     }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);
     if(!Number.isSafeInteger(after))return new Response('Invalid minute',{status:400});
