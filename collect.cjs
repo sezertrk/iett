@@ -19,7 +19,7 @@ async function queryLine(code){
   const base='https://api.ibb.gov.tr/iett/FiloDurum/SeferGerceklesme.asmx';
   const method='GetHatOtoKonum_json';
   const body='<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><GetHatOtoKonum_json xmlns="http://tempuri.org/"><HatKodu>'+code+'</HatKodu></GetHatOtoKonum_json></soap:Body></soap:Envelope>';
-  const res=await fetch(base,{method:'POST',signal:AbortSignal.timeout(6000),headers:{'Content-Type':'text/xml; charset=utf-8','SOAPAction':'"http://tempuri.org/'+method+'"'},body});
+  const res=await fetch(base,{method:'POST',signal:AbortSignal.timeout(12000),headers:{'Content-Type':'text/xml; charset=utf-8','SOAPAction':'"http://tempuri.org/'+method+'"'},body});
   if(!res.ok)throw Error('İBB '+res.status);
   const xml=await res.text(),text=xml.match(/<GetHatOtoKonum_jsonResult>([\s\S]*?)<\/GetHatOtoKonum_jsonResult>/)?.[1];
   if(!text)throw Error('İBB yanıtı boş');
@@ -269,8 +269,8 @@ async function collect(){
  let fixes=0,unknown=0;
  async function scan(code){
    let rows;
-   try{rows=await queryLine(code)}catch(e){if(code==="142A")console.log("IBB",e.message,e.cause?.code)}
-   if(!rows?.length)try{rows=await backup(code)}catch(e){if(code==="142A")console.log("backup",e.message,e.cause?.code)}
+   try{rows=await queryLine(code)}catch(e){if(code==="142A")console.log("IBB",e.cause?.code||e.message)}
+   if(!rows?.length)try{rows=await backup(code)}catch(e){if(code==="142A")console.log("backup",e.cause?.code||e.message)}
    if(!rows){failed.push(code);return}
    checked.push(code);
    const line=lineFor(code);
@@ -285,8 +285,13 @@ async function collect(){
      recent.set(t.bus,t); records.set(t.key,t); fixes++;
    }
  }
- await scan(batch.shift());if(!checked.length)throw Error("İBB bağlantısı kurulamadı");
+
  for(let i=0;i<batch.length;i+=4)await Promise.all(batch.slice(i,i+4).map(scan));
+ if(!checked.length){
+   console.error("Hiçbir hat yanıt vermedi. Arşiv korunuyor.",failed.length);
+   process.exitCode=1;
+   return;
+ }
  const rows=[...records.values()].sort((a,b)=>b.last-a.last).slice(0,7000);
  const meta={time:Date.now(),cursor:(old.cursor+24)%rest.length,checked,failed,fixes,unknown};
  console.log(meta,rows.length);
