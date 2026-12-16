@@ -1197,6 +1197,7 @@ footer a { text-underline-offset: 2px; }
       </div>
       <div class="view-bar">
         <button id="cloudTrips" aria-pressed="true">GitHub arşivi</button>
+        <button id="workerSetup">Sunucu ayarı</button>
         <button id="deviceTrips" aria-pressed="false">Bu cihaz</button>
         <button id="driveOpen" aria-pressed="false" title="Drive klasöründen veya indirilenlerden günlük JSON seç">Drive dosyası aç</button>
         <input id="driveFile" type="file" accept=".json,application/json" hidden>
@@ -1252,7 +1253,7 @@ footer a { text-underline-offset: 2px; }
       <details class="journal-help"><summary>GPS saatleri ve hesaplama yöntemi</summary>
         <p>Ardışık iki durak arasında 5 dakika ve üzeri uyarı üretir. GPS boşluğu varsa neden belirlenemez. İlk duraktan ayrılış, dosyadaki aynı güzergâh ve gün tipinin en yakın tarifesiyle karşılaştırılır. 5–10 dakika fark uyarı, 10 dakikanın üzeri belirgin sapma sayılır. Araç ile planlı sefer eşleşmesi kesin değildir.</p><p>İstanbul saati kullanılır. Gün, ilk gözlem tarihinde başlar. GPS durak yakınındaki konum saatidir. ≈ tahmin, — eksik kayıttır. Tam sefer için kalkış ve varış gözlemi, en az %80 durak kaydı ve en fazla 150 saniyelik veri aralığı gerekir.</p>
         <p>Uç değerler filtrelenmiş gruptaki sıralamayı gösterir. İki tahmine dayanan, 5 saniyeden kısa veya 60 dakikadan uzun aralıklar ile fiziksel olarak tutarsız hızlar elenir. Bekleme, rota dışı süre ve GPS kesintisi uyarısı 5 dakikadan başlar. Trafik yorumu aynı güzergâhta aynı durak çiftinden 15 dakika önce veya sonra geçen en az iki başka otobüsün GPS sürelerine dayanır. Doğrudan yol ölçümü değildir. Trafik veya seyrek sorgulama da bu sonuçlara yol açabilir.</p>
-        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Seçili hatlar yaklaşık 10 saniyede bir sorgulanır. Bu cihazda canlı takip açıkken her dakika 142A, 142, 142B, 146 ve sıradaki 6 hat kontrol edilir. Tarayıcı arka planda taramayı yavaşlatabilir. Bulut taraması 10 dakikada bir planlanır. Her turda 811 ana hat sorgulanır. Deparlar ana hattın GPS yanıtından ayrılır. Süre veya servis sınırına ulaşılırsa sonraki turda kalan hatlardan devam edilir. Taramalar gecikebilir. Eksik GPS verisi seferin yapılmadığını göstermez. Arşiv en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
+        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Seçili hatlar yaklaşık 10 saniyede bir sorgulanır. Bu cihazda canlı takip açıkken her dakika 142A, 142, 142B, 146 ve sıradaki 6 hat kontrol edilir. Tarayıcı arka planda taramayı yavaşlatabilir. GitHub arşivi önceki kayıtları gösterir. Sunucu ayarından bağlanan Cloudflare son 30 dakikayı gösterir. Her dakika 4 öncelikli ve 32 dönüşümlü hat hedeflenir. Deparlar ana hattın yanıtından ayrılır. Eksik GPS verisi seferin yapılmadığını göstermez. Arşiv en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
       </details>
     </div>
   </dialog>
@@ -2885,16 +2886,66 @@ function unusualLegs(t){
     return {lines:lines.join(','),day:date,bus:busFilter.value,sort:sort.value,departure:departureOrder,page,id:focusId};
   }
   let cloud=true, snapshot=null, reading=false, attempt=0, readError=false;
+  let workerURL='';
+  const validWorker=u=>/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(u);
+  try{const u=localStorage.getItem('iettWorker');if(validWorker(u))workerURL=u}catch{}
+  let generation=0;
+  get('workerSetup').onclick=()=>{
+    const input=prompt('Cloudflare Worker adresi (https://…workers.dev). GitHub arşivine dönmek için alanı boş bırakın.',workerURL);
+    if(input===null)return;
+    const u=input.trim().toLowerCase().replace(/\/$/,'');
+    if(u&&!validWorker(u)){alert('Geçerli bir workers.dev adresi girin.');return}
+    workerURL=u;
+    try{if(u)localStorage.setItem('iettWorker',u);else localStorage.removeItem('iettWorker')}catch{}
+    snapshot=null;attempt=0;readError=false;generation++;reading=false;sourceChoice(true);
+  };
+  function cloudData(scans){
+    if(!Array.isArray(scans)||!scans.length)throw Error();
+    const recent=new Map(),records=new Map(),checked=new Set(),lines=new Map();
+    let fixes=0;
+    for(const scan of scans){
+      if(!Number.isInteger(scan.minute))throw Error();
+      for(const [code,rows] of Object.entries(scan.rows)){
+        if(!routeByCode.has(code)||!Array.isArray(rows))continue;
+        checked.add(code);
+        if(!rows.length)continue;
+        if(!lines.has(code))lines.set(code,makeSelection(routeByCode.get(code)));
+        const line=lines.get(code);
+        for(const [id,branch,stamp,y,x,stop] of rows){
+          if(typeof id!=='string'||typeof stamp!=='string')continue;
+          const gps=Date.parse(stamp.replace(' ','T')+'+03:00'),lat=Number(y),lon=Number(x);
+          if(!(gps>=scan.minute*60000-300000&&gps<=scan.minute*60000+60000&&lat>=40.5&&lat<=41.7&&lon>=27.5&&lon<=30.5))continue;
+          const v=line.variants.find(v=>v[7]===branch),bus=id.replace(/[\s-]/g,'').toUpperCase(),old=recent.get(bus);
+          if(!v||!bus||old&&old.last>=gps)continue;
+          const t=advance(line,v,{latitude:lat,longitude:lon,kapino:bus,source:'ibb',nearest_stop:stop},gps,old);
+          t.stats=metrics(t,v);recent.set(bus,t);records.set(t.key,t);fixes++;
+        }
+      }
+    }
+    return {time:scans.at(-1).minute*60000,checked:[...checked],rows:[...records.values()],total:baseCount,fixes};
+  }
   async function refreshArchive(){
     if(reading || Date.now()-attempt<60000)return;
-    reading=true;attempt=Date.now();
+    reading=true;attempt=Date.now();const epoch=generation;
     try{
+      if(workerURL){
+        const start=Math.floor(attempt/60000)-30;
+        const groups=await Promise.all([start,start+15].map(async after=>{
+          const r=await fetch(workerURL+'/scans?after='+after,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});
+          if(!r.ok)throw Error();
+          return (await r.json()).filter(x=>x.minute>after&&x.minute<=after+15);
+        }));
+        if(epoch!==generation)return;
+        snapshot=cloudData(groups.flat());readError=false;
+      }else{
       const response=await fetch('https://raw.githubusercontent.com/sezertrk/iett/archive/record.json?t='+Math.floor(attempt/300000),{signal:AbortSignal.timeout(15000)});
       if(!response.ok)throw Error();
       const obj=await response.json();
       if(!Array.isArray(obj.rows)||!Array.isArray(obj.checked)||!obj.time)throw Error();
+      if(epoch!==generation)return;
       snapshot=obj;readError=false;
-    }catch{readError=true}
+      }
+    }catch{if(epoch!==generation)return;readError=true}
     reading=false;
     if(journal.open && cloud){renderedList=renderedKey='';renderBook()}
   }
@@ -2944,6 +2995,7 @@ function unusualLegs(t){
     if(!remote)result=localRecords(p);
     shownTrips=result.rows;
     const total=result.total;
+    get('cloudTrips').textContent=workerURL?'Cloudflare · 30 dk':'GitHub arşivi';
     get('cloudTrips').setAttribute('aria-pressed',String(cloud));
     get('deviceTrips').setAttribute('aria-pressed',String(!cloud&&!driveData));get('driveOpen').setAttribute('aria-pressed',String(!!driveData));
     if(cloud)refreshArchive();

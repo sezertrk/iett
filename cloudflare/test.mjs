@@ -1,0 +1,11 @@
+import {DatabaseSync} from 'node:sqlite';
+import assert from 'node:assert/strict';
+import app,{scan,plan} from './worker.mjs';
+const conn=new DatabaseSync(':memory:');
+const DB={prepare(q){return {args:[],bind(...a){this.args=a;return this},run(){return conn.prepare(q).run(...this.args)},first(){return conn.prepare(q).get(...this.args)},all(){return {results:conn.prepare(q).all(...this.args)}}}},batch(stmts){for(const s of stmts)s.run()}};
+globalThis.fetch=async()=>new Response('<GetHatOtoKonum_jsonResult>[{"kapino":"A","guzergahkodu":"142A_G_D0","enlem":41,"boylam":29}]</GetHatOtoKonum_jsonResult>');
+assert.equal(new Set(Array.from({length:26},(_,i)=>plan(i)).flat()).size,811);
+const get=async path=>(await app.fetch(new Request('https://example.org/'+path),{DB})).json();
+await scan(DB,100);await scan(DB,100);assert.equal((await get('')).yanit,36);
+assert.equal((await get('scans?after=99')).length,1);
+await scan(DB,1540);assert.equal((await get('scans?after=99')).length,1);
