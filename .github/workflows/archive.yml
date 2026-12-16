@@ -17,6 +17,13 @@ jobs:
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
+      - name: Önceki kayıtları al
+        run: |
+          git ls-remote origin refs/heads/archive > "$RUNNER_TEMP/ref"
+          if test -s "$RUNNER_TEMP/ref"; then
+            git fetch --depth=1 origin archive
+            git show FETCH_HEAD:record.json > "$RUNNER_TEMP/record.json"
+          fi
       - run: node collect.cjs
       - name: Arşivi güncelle
         run: |
@@ -26,4 +33,4 @@ jobs:
           mv "$RUNNER_TEMP/record.json" record.json
           git add record.json
           git commit -m "Sefer kayıtları"
-          git push origin HEAD:archive --force
+          git push origin HEAD:archive --force-with-lease=refs/heads/archive:$(cut -f1 "$RUNNER_TEMP/ref")
