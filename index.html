@@ -2911,13 +2911,14 @@ function unusualLegs(t){
         if(!rows.length)continue;
         if(!lines.has(code))lines.set(code,makeSelection(routeByCode.get(code)));
         const line=lines.get(code);
-        for(const [id,branch,stamp,y,x,stop] of rows){
+        for(const [id,branch,stamp,y,x,stop,seq,dir] of rows){
+          const alt=dir?matchBackup(code,[{kapino:id,latitude:y,longitude:x,last_seen:stamp,route_code:code,stop_sequence:seq,direction_letter:dir}],scan.minute*60000+30000)[0]:null;
           if(typeof id!=='string'||typeof stamp!=='string')continue;
-          const gps=Date.parse(stamp.replace(' ','T')+'+03:00'),lat=Number(y),lon=Number(x);
+          const gps=alt?.gps??Date.parse(stamp.replace(' ','T')+'+03:00'),lat=Number(y),lon=Number(x);
           if(!(gps>=scan.minute*60000-300000&&gps<=scan.minute*60000+60000&&lat>=40.5&&lat<=41.7&&lon>=27.5&&lon<=30.5))continue;
-          const v=line.variants.find(v=>v[7]===branch),bus=id.replace(/[\s-]/g,'').toUpperCase(),old=recent.get(bus);
+          const v=line.variants.find(v=>v[7]===(alt?.route_variant||branch)),bus=id.replace(/[\s-]/g,'').toUpperCase(),old=recent.get(bus);
           if(!v||!bus||old&&old.last>=gps)continue;
-          const t=advance(line,v,{latitude:lat,longitude:lon,kapino:bus,source:'ibb',nearest_stop:stop},gps,old);
+          const t=advance(line,v,{latitude:lat,longitude:lon,kapino:bus,source:alt?.source||'ibb',stop_sequence:seq,nearest_stop:stop},gps,old);
           t.stats=metrics(t,v);recent.set(bus,t);records.set(t.key,t);fixes++;
         }
       }
@@ -3325,8 +3326,8 @@ function unusualLegs(t){
     }
   }
 
-  function matchBackup(code,rows){
-  const line=makeSelection(routeByCode.get(code)),now=Date.now(),out=[];
+  function matchBackup(code,rows,now=Date.now()){
+  const line=makeSelection(routeByCode.get(code)),out=[];
   for(const b of rows){
     const lat=Number(b.latitude),lon=Number(b.longitude),seq=Number(b.stop_sequence)-1;
     let gps=Date.parse(b.last_seen);

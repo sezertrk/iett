@@ -18,18 +18,27 @@ async function read(code){
   const data=JSON.parse(raw.replaceAll('&quot;','"').replaceAll('&amp;','&'));
   return data.map(r=>[r.kapino,r.guzergahkodu,r.son_konum_zamani,r.enlem,r.boylam,r.yakinDurakKodu]);
 }
+async function alternate(code){
+  const res=await fetch('https://iettapi.pcislocked.net/v1/routes/'+encodeURIComponent(code)+'/buses',{signal:AbortSignal.timeout(4500),headers:{Accept:'application/json'}});
+  if(!res.ok)throw Error(String(res.status));
+  const data=await res.json();
+  return data.filter(r=>r.route_code===code).map(r=>[r.kapino,null,r.last_seen,r.latitude,r.longitude,null,r.stop_sequence,r.direction_letter]);
+}
 export async function scan(db,minute){
   const list=plan(minute),rows={},errors={};
   await db.batch([db.prepare(schema),db.prepare('DELETE FROM scans WHERE minute<=?').bind(minute-1440),
     db.prepare('INSERT OR IGNORE INTO scans VALUES (?,?)').bind(minute,JSON.stringify({minute,rows,errors,progress:true}))]);
+  let source='ibb';
+  try{rows[list[0]]=await read(list[0]);list.shift()}
+  catch{source='alternate'}
   while(list.length){
     const group=list.splice(0,6);
     await Promise.all(group.map(async code=>{
-      try{rows[code]=await read(code)}
+      try{rows[code]=await (source==="ibb"?read:alternate)(code)}
       catch(e){errors[code]=e.message}
     }));
     const limited=Object.values(errors).includes('429');
-    await db.prepare('UPDATE scans SET payload=? WHERE minute=?').bind(JSON.stringify({minute,rows,errors,progress:!!list.length&&!limited}),minute).run();
+    await db.prepare('UPDATE scans SET payload=? WHERE minute=?').bind(JSON.stringify({minute,rows,errors,source,progress:!!list.length&&!limited}),minute).run();
     if(limited)break;
   }
 }
@@ -44,7 +53,7 @@ export default {
       const item=await env.DB.prepare('SELECT payload FROM scans ORDER BY minute DESC LIMIT 1').first();
       if(!item)return Response.json({durum:'İlk tarama bekleniyor'});
       const x=JSON.parse(item.payload);
-      return Response.json({durum:x.progress?'Tarama başladı':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)});
+      return Response.json({kaynak:x.source,durum:x.progress?'Tarama başladı':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)});
     }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);
     if(!Number.isSafeInteger(after))return new Response('Invalid minute',{status:400});
