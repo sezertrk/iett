@@ -1196,6 +1196,8 @@ footer a { text-underline-offset: 2px; }
         <button id="closeLog" aria-label="Kayıtları kapat" type="button" autofocus>×</button>
       </div>
       <div class="view-bar">
+        <button id="cloudTrips" aria-pressed="true">GitHub arşivi</button>
+        <button id="deviceTrips" aria-pressed="false">Bu cihaz</button>
         <button id="allTrips" aria-pressed="true">Seferler</button>
         <button id="exceptionTrips" aria-pressed="false">Anomaliler</button>
         <button type="button" id="newFirst" aria-pressed="true">Kalkış · En geç</button>
@@ -1248,7 +1250,7 @@ footer a { text-underline-offset: 2px; }
       <details class="journal-help"><summary>GPS saatleri ve hesaplama yöntemi</summary>
         <p>Ardışık iki durak arasında 5 dakika ve üzeri uyarı üretir. GPS boşluğu varsa neden belirlenemez. İlk duraktan ayrılış, dosyadaki aynı güzergâh ve gün tipinin en yakın tarifesiyle karşılaştırılır. 5–10 dakika fark uyarı, 10 dakikanın üzeri belirgin sapma sayılır. Araç ile planlı sefer eşleşmesi kesin değildir.</p><p>İstanbul saati kullanılır. Gün, ilk gözlem tarihinde başlar. GPS durak yakınındaki konum saatidir. ≈ tahmin, — eksik kayıttır. Tam sefer için kalkış ve varış gözlemi, en az %80 durak kaydı ve en fazla 150 saniyelik veri aralığı gerekir.</p>
         <p>Uç değerler filtrelenmiş gruptaki sıralamayı gösterir. İki tahmine dayanan, 5 saniyeden kısa veya 60 dakikadan uzun aralıklar ile fiziksel olarak tutarsız hızlar elenir. Bekleme, rota dışı süre ve GPS kesintisi uyarısı 5 dakikadan başlar. Trafik yorumu aynı güzergâhta aynı durak çiftinden 15 dakika önce veya sonra geçen en az iki başka otobüsün GPS sürelerine dayanır. Doğrudan yol ölçümü değildir. Trafik veya seyrek sorgulama da bu sonuçlara yol açabilir.</p>
-        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Seçili hatlar sayfa açıkken yaklaşık 10 saniyede bir sorgulanır. Kayıtlar bu tarayıcıda 7 gün tutulur. CSV açık sayfayı içerir.</p>
+        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Seçili hatlar sayfa açıkken yaklaşık 10 saniyede bir sorgulanır. GitHub arşivi 5 dakikalık zamanlamayla 142A, 142, 142B ve 146 hatlarını ve dönüşümlü 24 hattı tarar. GitHub gecikebilir. Eksik GPS verisi seferin yapılmadığını göstermez. Arşiv en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
       </details>
     </div>
   </dialog>
@@ -2848,6 +2850,7 @@ function unusualLegs(t){
   }
   let departureOrder="desc";
   function openBook(t){
+    if(t)cloud=false;
     branchChoice.clear();fivePanel("");
     resetLog();
     if(t){
@@ -2868,9 +2871,30 @@ function unusualLegs(t){
     const lines=lineFilter.value.trim().toUpperCase().split(/[,\s;]+/).filter(Boolean).slice(0,25);
     return {lines:lines.join(','),day:date,bus:busFilter.value,sort:sort.value,departure:departureOrder,page,id:focusId};
   }
+  let cloud=true, snapshot=null, reading=false, attempt=0, readError=false;
+  async function refreshArchive(){
+    if(reading || Date.now()-attempt<60000)return;
+    reading=true;attempt=Date.now();
+    try{
+      const response=await fetch('https://raw.githubusercontent.com/sezertrk/iett/archive/record.json?t='+Math.floor(attempt/300000),{signal:AbortSignal.timeout(15000)});
+      if(!response.ok)throw Error();
+      const obj=await response.json();
+      if(!Array.isArray(obj.rows)||!Array.isArray(obj.checked)||!obj.time)throw Error();
+      snapshot=obj;readError=false;
+    }catch{readError=true}
+    reading=false;
+    if(journal.open && cloud){renderedList=renderedKey='';renderBook()}
+  }
+  function sourceChoice(useCloud){
+    cloud=useCloud;page=0;chosenKey=focusId=renderedKey=renderedList='';
+    if(readError)attempt=0;
+    renderBook();
+  }
+  get('cloudTrips').onclick=()=>sourceChoice(true);
+  get('deviceTrips').onclick=()=>sourceChoice(false);
   function localRecords(p){
     const codes=p.lines.split(','),k=categories[p.sort];
-    const records=[...book.values()].filter(t=>(!p.lines||codes.includes(t.code)||codes.includes(t.route)) &&
+    const records=(cloud?(snapshot?.rows||[]):[...book.values()]).filter(t=>(!p.lines||codes.includes(t.code)||codes.includes(t.route)) &&
       (!p.day || p.day===pageDay(Math.abs(t.departure)||t.start)) && compact(t.bus).includes(compact(p.bus)) && (['alerts','early','late','interval'].includes(p.sort)?score(t):(!k||(['slow','wait','delay','gap','offroute'].includes(p.sort)?t.stats?.[k]>=300000:t.stats?.[k]!=null))));
     const sign=['fast','short'].includes(p.sort)?1:-1;
     if(p.departure)records.sort((a,b)=>Number(!a.departure)-Number(!b.departure)||
@@ -2893,7 +2917,12 @@ function unusualLegs(t){
     if(!remote)result=localRecords(p);
     shownTrips=result.rows;
     const total=result.total;
-    const status=(storageOK?'Bu tarayıcıdaki kayıtlar · 7 gün':'Geçici kayıtlar · Depolama kapalı');
+    get('cloudTrips').setAttribute('aria-pressed',String(cloud));
+    get('deviceTrips').setAttribute('aria-pressed',String(!cloud));
+    if(cloud)refreshArchive();
+    const status=cloud?(readError?'Arşiv yenilenemedi · ':'')+(snapshot?
+      'Son tarama '+logDate.format(snapshot.time)+' '+logClock.format(snapshot.time)+' · '+snapshot.checked.length+'/28 hat yanıt verdi · '+snapshot.fixes+' yeni GPS · '+snapshot.rows.length+' kayıt'+(Date.now()-snapshot.time>900000?' · Tarama gecikti':''):
+      reading?'Arşiv yükleniyor…':'Bu cihaz sekmesinde yerel kayıtları görebilirsiniz.'):(storageOK?'Bu tarayıcıdaki kayıtlar · 7 gün':'Geçici kayıtlar · Depolama kapalı');
     get('logStatus').textContent=status;
     const stats=get('logStats');
     stats.replaceChildren();
