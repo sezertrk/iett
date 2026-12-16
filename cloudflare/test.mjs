@@ -1,6 +1,6 @@
 import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
-import app,{scan,plan} from './worker.mjs';
+import app,{scan,plan,stampWithZone} from './worker.mjs';
 const conn=new DatabaseSync(':memory:');
 const DB={prepare(q){return {args:[],bind(...a){this.args=a;return this},run(){return conn.prepare(q).run(...this.args)},first(){return conn.prepare(q).get(...this.args)},all(){return {results:conn.prepare(q).all(...this.args)}}}},batch(stmts){for(const s of stmts)s.run()}};
 const get=async path=>(await app.fetch(new Request('https://example.org/'+path),{DB})).json();
@@ -27,3 +27,5 @@ globalThis.fetch=async()=>new Response('',{status:429});
 await scan(DB,m+1,0);await scan(DB,m+1,1);
 assert.equal((await get('status')).durum,'Servis sınırı');
 assert.equal((await get('status')).son10DakikaHat,90);
+
+assert.equal(Date.parse(stampWithZone('2026-12-16 05:59:54')),Date.parse('2026-12-16T02:59:54Z'));

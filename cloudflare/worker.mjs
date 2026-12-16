@@ -9,11 +9,14 @@ export function plan(minute){
   return fixed.concat(slice(0,41),slice(410,45));
 }
 const schema='CREATE TABLE IF NOT EXISTS scans (minute INTEGER PRIMARY KEY, payload TEXT NOT NULL)';
+export function stampWithZone(stamp){
+  return /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(stamp)?stamp.replace(' ','T')+'+03:00':stamp;
+}
 async function alternate(code){
   const res=await fetch('https://iettapi.pcislocked.net/v1/routes/'+encodeURIComponent(code)+'/buses',{signal:AbortSignal.timeout(4500),headers:{Accept:'application/json'}});
   if(!res.ok)throw Error(String(res.status));
   const data=await res.json();
-  return data.filter(r=>r.route_code===code).map(r=>[r.kapino,null,r.last_seen,r.latitude,r.longitude,null,r.stop_sequence,r.direction_letter]);
+  return data.filter(r=>r.route_code===code).map(r=>[r.kapino,null,stampWithZone(r.last_seen),r.latitude,r.longitude,null,r.stop_sequence,r.direction_letter]);
 }
 // Both partitions commit independently. D1 merges them atomically even when
 // cron events arrive out of order. An unfinished minute is released after 90s.
@@ -64,7 +67,7 @@ export default {
       for(const observations of Object.values(x.rows)){
         for(const [id,,stamp] of observations){
           all.add(id);
-          let gps=Date.parse(String(stamp));
+          let gps=Date.parse(stampWithZone(stamp));
           const ref=x.minute*60000+30000;
           if(gps>ref+60000 && /[+]0000$/.test(stamp))gps-=10800000;
           if(gps>=ref-300000 && gps<=ref+30000)fresh.add(id);
