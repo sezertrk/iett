@@ -2899,6 +2899,13 @@ function unusualLegs(t){
     try{localStorage.setItem('iettWorker',u)}catch{}
     snapshot=null;attempt=0;readError=false;generation++;reading=false;sourceChoice(true);
   };
+function observed(code,bus,dir,gps,old){
+  const branch=code+'_'+dir+'_BELIRSIZ';
+  if(old && old.branch===branch && gps-old.last<=900000){
+    old.last=gps;old.fixes++;return old;
+  }
+  return {code,route:code,bus,branch,key:[code,bus,branch,gps].join('/'),start:gps,last:gps,events:{},fixes:1,stats:{},source:'uncertain'};
+}
   function cloudData(scans){
     if(!Array.isArray(scans)||!scans.length)throw Error();
     const recent=new Map(),records=new Map(),checked=new Set(),lines=new Map();
@@ -2917,7 +2924,13 @@ function unusualLegs(t){
           const gps=alt?.gps??Date.parse(stamp.replace(' ','T')+'+03:00'),lat=Number(y),lon=Number(x);
           if(!(gps>=scan.minute*60000-300000&&gps<=scan.minute*60000+60000&&lat>=40.5&&lat<=41.7&&lon>=27.5&&lon<=30.5))continue;
           const v=line.variants.find(v=>v[7]===(alt?.route_variant||branch)),bus=id.replace(/[\s-]/g,'').toUpperCase(),old=recent.get(bus);
-          if(!v||!bus||old&&old.last>=gps)continue;
+          if(!bus||old&&old.last>=gps)continue;
+          if(!v){
+            if(!alt)continue;
+            const t=observed(code,bus,dir,gps,old);
+            recent.set(bus,t);records.set(t.key,t);fixes++;continue;
+          }
+          if(old?.source==='uncertain'&&old.code===code&&gps-old.last<=900000)records.delete(old.key);
           const t=advance(line,v,{latitude:lat,longitude:lon,kapino:bus,source:alt?.source||'ibb',stop_sequence:seq,nearest_stop:stop},gps,old);
           t.stats=metrics(t,v);recent.set(bus,t);records.set(t.key,t);fixes++;
         }
@@ -3027,7 +3040,7 @@ function unusualLegs(t){
       b.type='button';b.dataset.key=t.key;
       b.setAttribute('aria-pressed',String(t===chosen));
       b.style.setProperty('--side',directions[v?variantSide(v):'unknown'].color);
-      b.append(make('strong',v?.[0]||'—'),document.createTextNode((t.route||t.code)+' · '+t.bus),
+      b.append(make('strong',v?.[0]||(t.source==='uncertain'?'Depar belirsiz':'—')),document.createTextNode((t.route||t.code)+' · '+t.bus),
         make('span',logDate.format(Math.abs(t.departure)||t.start)+' · Kalkış '+tripTime(t.departure)));
       const label=score(t);
       if(label)b.append(make('em',label));
