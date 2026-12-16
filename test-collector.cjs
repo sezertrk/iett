@@ -9,10 +9,10 @@ for(const all of [false,true]){
    if(${all} || opts.body || url.includes('/142A/'))throw Error('timeout');
    return {ok:true,json:async()=>[]}
  };
- require('./collect.cjs')`],{env:{...process.env,RUNNER_TEMP:dir}});
+ require('./collect.cjs')`],{env:{...process.env,NODE_ENV:'test',RUNNER_TEMP:dir}});
  const raw=fs.readFileSync(path,'utf8');
  assert.equal(result.status,all?1:0,result.stderr.toString());
  if(all)assert.equal(raw,initial);
- else {const data=JSON.parse(raw);assert.equal(data.checked.length,27);assert.deepEqual(data.failed,['142A'])}
+ else {const data=JSON.parse(raw);assert.equal(data.checked.length,810);assert.equal(new Set([...data.checked,...data.failed]).size,811);assert.equal(data.total,811);assert.deepEqual(data.failed,['142A'])}
  fs.rmSync(dir,{recursive:true});
 }

@@ -20,6 +20,7 @@ async function queryLine(code){
   const method='GetHatOtoKonum_json';
   const body='<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><GetHatOtoKonum_json xmlns="http://tempuri.org/"><HatKodu>'+code+'</HatKodu></GetHatOtoKonum_json></soap:Body></soap:Envelope>';
   const res=await fetch(base,{method:'POST',signal:AbortSignal.timeout(12000),headers:{'Content-Type':'text/xml; charset=utf-8','SOAPAction':'"http://tempuri.org/'+method+'"'},body});
+  if(res.status===429)throw Error('rate');
   if(!res.ok)throw Error('İBB '+res.status);
   const xml=await res.text(),text=xml.match(/<GetHatOtoKonum_jsonResult>([\s\S]*?)<\/GetHatOtoKonum_jsonResult>/)?.[1];
   if(!text)throw Error('İBB yanıtı boş');
@@ -41,6 +42,7 @@ function normalizeRows(code,rows){
 }
 async function backup(code){
   const r=await fetch('https://iettapi.pcislocked.net/v1/routes/'+encodeURIComponent(code)+'/buses',{signal:AbortSignal.timeout(9000),headers:{Accept:'application/json'}});
+  if(r.status===429)throw Error('rate');
   if(!r.ok)throw Error('Yedek '+r.status);
   return matchBackup(code,await r.json());
 }
@@ -260,7 +262,10 @@ async function collect(){
  const file=(process.env.RUNNER_TEMP||'..')+'/record.json';
  const old=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{rows:[],cursor:0};
  const rest=[...catalog.keys()].filter(c=>!priority.includes(c));
- const batch=priority.concat(Array.from({length:24},(_,i)=>rest[(old.cursor+i)%rest.length]));
+ const started=Date.now();
+ const batch=priority.concat(rest.slice(old.cursor),rest.slice(0,old.cursor));
+ let paused=false;
+ const limited=new Set();
  const recent=new Map(), records=new Map(), checked=[],failed=[];
  for(const t of old.rows)if(t.last>Date.now()-7*86400000){
    records.set(t.key,t);
@@ -269,8 +274,8 @@ async function collect(){
  let fixes=0,unknown=0;
  async function scan(code){
    let rows;
-   try{rows=await queryLine(code)}catch(e){if(code==="142A")console.log("IBB",e.cause?.code||e.message)}
-   if(!rows?.length)try{rows=await backup(code)}catch(e){if(code==="142A")console.log("backup",e.cause?.code||e.message)}
+   try{rows=await queryLine(code)}catch(e){if(e.message==='rate')paused=true}
+   if(!rows && !paused && !limited.size)try{rows=await backup(code)}catch(e){if(e.message==='rate')limited.add('backup')}
    if(!rows){failed.push(code);return}
    checked.push(code);
    const line=lineFor(code);
@@ -286,15 +291,24 @@ async function collect(){
    }
  }
 
- for(let i=0;i<batch.length;i+=4)await Promise.all(batch.slice(i,i+4).map(scan));
+ let next=0;
+ async function worker(){
+   while(next<batch.length&&!paused&&Date.now()-started<480000){
+     const code=batch[next++], at=Date.now();
+     await scan(code);
+     if((checked.length+failed.length)%100===0)console.log('Taranan',checked.length,failed.length);
+     if(process.env.NODE_ENV!=='test')await new Promise(r=>setTimeout(r,Math.max(0,1000-Date.now()+at)));
+   }
+ }
+ await Promise.all(Array.from({length:5},worker));
  if(!checked.length){
    console.error("Hiçbir hat yanıt vermedi. Arşiv korunuyor.",failed.length);
    process.exitCode=1;
    return;
  }
  const rows=[...records.values()].sort((a,b)=>b.last-a.last).slice(0,7000);
- const meta={time:Date.now(),cursor:(old.cursor+24)%rest.length,checked,failed,fixes,unknown};
- console.log(meta,rows.length);
+ const meta={time:Date.now(),started,total:batch.length,cursor:(old.cursor+Math.max(0,next-priority.length))%rest.length,checked,failed,fixes,unknown};
+ console.log({checked:checked.length,failed:failed.length,fixes,unknown,rows:rows.length});
  fs.writeFileSync(file,JSON.stringify({...meta,rows}));
 }
 collect();
