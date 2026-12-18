@@ -975,7 +975,17 @@ footer a { text-underline-offset: 2px; }
 .log-strip .live-status {background:transparent;border:0;min-height:0;flex:1 1 175px;padding:0}
 #openLog,.popup-log,#journal button {border:1px solid var(--border);border-radius:7px;background:var(--white);font-weight:650;padding:7px 10px;font-size:.875rem}
 #openLog,.popup-log {display:inline-flex;gap:8px;align-items:center;background:#16534b;color:white;border:none}
-#openLog {margin-left:auto}
+#openHealth {margin-left:auto}
+#health {width:min(720px,94vw);max-height:88vh;border:0;border-radius:16px;padding:20px;color:#123c36;background:#fffefa}
+#health::backdrop{background:#082b2999}
+#health header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#health h2{margin:0 auto 0 0;font-size:20px}
+#health button,#openHealth{border:1px solid #b3cfc7;background:#f2faf6;color:#124e45;padding:7px 10px;border-radius:7px;font-weight:600;cursor:pointer}
+#health dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:8px}
+#health dl div{background:#edf5f1;padding:10px;border-radius:8px}
+#health dt,#health p{font-size:13px;color:#42655d}
+#health dd{margin:5px 0 0;font-weight:bold;font-size:16px}
+#health h3{margin:14px 0 0}
 #logBadge {font-size:.8125rem;font-variant-numeric:tabular-nums;background:#ffffff26;padding:1px 6px;border-radius:5px}
 #openLog:hover,.popup-log:hover {background:#103d37}
 .popup-log {margin-top:9px;font-family:system-ui}
@@ -1159,7 +1169,7 @@ footer a { text-underline-offset: 2px; }
       </div>
       <div class="log-strip">
         <p id="liveStatus" class="live-status" role="status">Araç konumları yükleniyor…</p>
-        <button id="openLog" type="button" aria-haspopup="dialog" aria-controls="journal"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12"/></svg>Sefer kayıtları <span id="logBadge">0</span></button>
+        <button id="openHealth" aria-haspopup="dialog">İstatistikler</button><button id="openLog" type="button" aria-haspopup="dialog" aria-controls="journal"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12"/></svg>Sefer kayıtları <span id="logBadge">0</span></button>
       </div>
       <div id="map" tabindex="0" aria-label="İstanbul güzergâh haritası"></div>
       <p id="mapStatus" class="map-status" role="status" hidden></p>
@@ -1188,7 +1198,11 @@ footer a { text-underline-offset: 2px; }
       </div>
     </section>
   </main>
-  <dialog id="journal" aria-labelledby="journalTitle">
+  <dialog id="health" aria-labelledby="healthTitle"><header><h2 id="healthTitle">Sistem istatistikleri</h2><button id="healthRefresh">Yenile</button><button id="closeHealth">Kapat</button></header>
+<h3>Cloudflare · Tarama</h3><dl id="cfHealth">Yükleniyor…</dl>
+<h3>GitHub · Yayınlar</h3><dl id="ghHealth">Yükleniyor…</dl>
+<p>İstanbul saati · GitHub Pages sonuçları son 100 iş akışından alınır. Ziyaretçi ve fatura bilgileri gösterilmez.</p></dialog>
+<dialog id="journal" aria-labelledby="journalTitle">
     <div class="journal-wrap">
       <div class="journal-top">
         <h2 id="journalTitle">Sefer kayıtları</h2>
@@ -2783,8 +2797,17 @@ function unusualLegs(t){
 }
 
   function trackBus(line,v,row,lat,lon,gps){
-    if(!v)return null;
     const prev=recentTrip.get(row.kapino);
+    if(!v){
+      if(prev && gps<=prev.last)return prev.code===(line.base||line.code)?prev:null;
+      const t=observed(line.base||line.code,row.kapino,row.direction_letter,gps,prev);
+      remember(t);
+      try{localStorage.setItem(storagePrefix+t.key,JSON.stringify(t))}catch{storageOK=false}
+      return t;
+    }
+    if(prev?.source==='uncertain'&&prev.code===(line.base||line.code)&&gps>prev.last&&gps-prev.last<=900000){
+      book.delete(prev.key);try{localStorage.removeItem(storagePrefix+prev.key)}catch{}
+    }
     if(prev && gps<=prev.last)return prev.branch===v[7]?prev:null;
     const t=advance(line,v,{...row,latitude:lat,longitude:lon},gps,prev);
     t.stats=metrics(t,v);
@@ -2872,6 +2895,7 @@ function unusualLegs(t){
       if(hosted && t.key)focusId=t.key;
     }
     else {dayFilter.value='today';lineFilter.value='142A, 146-1'}
+    if(!t && useLocalBackup())lineFilter.value=[...selected.keys()].join(', ');
     if(!journal.open)journal.showModal();
     renderBook();
   }
@@ -2906,6 +2930,42 @@ function observed(code,bus,dir,gps,old){
   }
   return {code,route:code,bus,branch,key:[code,bus,branch,gps].join('/'),start:gps,last:gps,events:{},fixes:1,stats:{},source:'uncertain'};
 }
+  const health=get('health');
+  function metricsBox(id,pairs){
+    const box=get(id);box.replaceChildren();
+    for(const [label,value] of pairs){
+      const entry=make('div');entry.append(make('dt',label),make('dd',String(value??'—')));box.append(entry);
+    }
+  }
+  async function getJSON(url){
+    const r=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(10000)});
+    if(!r.ok)throw Error(String(r.status));return r.json();
+  }
+  async function healthData(){
+    const base='https://api.github.com/repos/sezertrk/iett';
+    get('healthRefresh').disabled=true;
+    const [cf,repo,runs]=await Promise.allSettled([getJSON((workerURL||'https://iett.sezertrk.workers.dev')+'/status'),getJSON(base),getJSON(base+'/actions/runs?per_page=100')]);
+    get('healthRefresh').disabled=false;
+    if(cf.value){
+      const x=cf.value, t=Date.parse(x.zaman);
+      metricsBox('cfHealth',[
+        ['Son tur',t?logDate.format(t)+' '+logClock.format(t):'Bekleniyor'],['Durum',x.durum],
+        ['Yanıt veren hat',(x.yanit??0)+' / '+(x.hedef??141)],['Son 6 dk · farklı hat',(x.son6DakikaHat??0)+' / 811'],
+        ['Güncel GPS',x.taramaAnindaGuncelGPS],['Eski veya geçersiz GPS',x.eskiVeyaGecersizGPS],
+        ['Hatalı sorgu',x.hata],['Grup süresi',x.sureSn==null?'—':x.sureSn+' sn']]);
+    }else metricsBox('cfHealth',[['Durum','Sunucuya erişilemedi']]);
+    const r=repo.value, jobs=runs.value?.workflow_runs?.filter(x=>x.name==='pages build and deployment')||[];
+    metricsBox('ghHealth',[
+      ['Depo','sezertrk/iett'],['Boyut',r?(r.size/1024).toFixed(1)+' MiB':'—'],
+      ['Yıldız',r?.stargazers_count],['Çatallama',r?.forks_count],
+      ['Açık konu ve PR',r?.open_issues_count],['Toplam iş akışı çalışması',runs.value?.total_count],
+      ['Pages · başarılı / listelenen',jobs.length?jobs.filter(x=>x.conclusion==='success').length+' / '+jobs.length:'—'],
+      ['Son Pages yayını',({success:'Başarılı',failure:'Hata',cancelled:'İptal'})[jobs[0]?.conclusion]||(jobs[0]?'Sürüyor':'—')] ]);
+  }
+  get('openHealth').onclick=()=>{health.showModal();healthData()};
+  get('healthRefresh').onclick=healthData;
+  get('closeHealth').onclick=()=>health.close();
+
   function cloudData(scans){
     if(!Array.isArray(scans)||!scans.length)throw Error();
     const recent=new Map(),records=new Map(),checked=new Set(),lines=new Map();
@@ -2950,7 +3010,9 @@ function observed(code,bus,dir,gps,old){
           return (await r.json()).filter(x=>x.minute>after&&x.minute<=after+15);
         }));
         if(epoch!==generation)return;
+        const hadBackup=useLocalBackup();
         snapshot=cloudData(groups.flat());readError=false;
+        if(!hadBackup&&useLocalBackup()&&lineFilter.value==='142A, 146-1'&&selected.size)lineFilter.value=[...selected.keys()].join(', ');
       }catch(e){
         if(epoch!==generation)return;
         if(snapshot&&!snapshot.fallback)throw e;
@@ -2989,9 +3051,10 @@ function observed(code,bus,dir,gps,old){
   }
   get('cloudTrips').onclick=()=>sourceChoice(true);
   get('deviceTrips').onclick=()=>sourceChoice(false);
+  function useLocalBackup(){return cloud && !driveData && (snapshot?.fallback||readError||snapshot?.checked.length===0)}
   function localRecords(p){
     const codes=p.lines.split(','),k=categories[p.sort];
-    const records=(driveData?driveData.rows:cloud?(snapshot?.rows||[]):[...book.values()]).filter(t=>(!p.lines||codes.includes(t.code)||codes.includes(t.route)) &&
+    const records=(driveData?driveData.rows:cloud&&!useLocalBackup()?(snapshot?.rows||[]):[...book.values()]).filter(t=>(!p.lines||codes.includes(t.code)||codes.includes(t.route)) &&
       (!p.day || p.day===pageDay(Math.abs(t.departure)||t.start)) && compact(t.bus).includes(compact(p.bus)) && (['alerts','early','late','interval'].includes(p.sort)?score(t):(!k||(['slow','wait','delay','gap','offroute'].includes(p.sort)?t.stats?.[k]>=300000:t.stats?.[k]!=null))));
     const sign=['fast','short'].includes(p.sort)?1:-1;
     if(p.departure)records.sort((a,b)=>Number(!a.departure)-Number(!b.departure)||
@@ -3021,7 +3084,7 @@ function observed(code,bus,dir,gps,old){
     const status=driveData?'Dosya · '+driveData.name+' · '+driveData.rows.length+' kayıt · Yenilemek için tekrar açın':cloud?(snapshot?.fallback?'Cloudflare verisi bekleniyor · GitHub yedeği · ':'')+(readError?'Arşiv yenilenemedi · ':'')+(snapshot?
       (snapshot.checked.length?'Son tarama ':'Kaynaklara ulaşılamadı · Son deneme ')+logDate.format(snapshot.time)+' '+logClock.format(snapshot.time)+' · '+snapshot.checked.length+'/'+(snapshot.total||28)+' hat yanıt verdi · '+(snapshot.started?Math.round((snapshot.time-snapshot.started)/1000)+' sn · ':'')+snapshot.fixes+' yeni GPS · '+snapshot.rows.length+' kayıt'+(Date.now()-snapshot.time>1200000?' · Tarama gecikti':''):
       reading?'Arşiv yükleniyor…':'Bu cihaz sekmesinde yerel kayıtları görebilirsiniz.'):(storageOK?'Bu tarayıcıdaki kayıtlar · 7 gün':'Geçici kayıtlar · Depolama kapalı');
-    get('logStatus').textContent=status+(!cloud&&!driveData&&liveEnabled?minuteNote:'');
+    get('logStatus').textContent=useLocalBackup()?'Cloudflare taraması kesildi. Bu cihazdaki kayıtlar gösteriliyor. Sonraki kontrolde tekrar denenecek.':status+(!cloud&&!driveData&&liveEnabled?minuteNote:'');
     const stats=get('logStats');
     stats.replaceChildren();
     for(const [label,value] of [['Kayıt',total],['Tam sefer',result.complete],['En uzun',duration(result.longest)],['En kısa',duration(result.shortest)]]){
@@ -3326,7 +3389,7 @@ function observed(code,bus,dir,gps,old){
     } else {
       liveStatus.textContent = 'Seçili hatlarda güncel araç konumu bildirilmedi.';
     }
-    if([...fresh.values()].some(x=>!x.destination.reference))liveStatus.textContent+=" · Güzergâhı belirsiz araçlar kaydedilmez";
+    if([...fresh.values()].some(x=>!x.destination.reference))liveStatus.textContent+=" · Belirsiz deparlar ana hatta kaydedilir";
     if(scanNote && navigator.onLine)liveStatus.textContent+=' · '+scanNote;
   }
 
@@ -3442,7 +3505,7 @@ async function loadVehicles(line) {
         const line=makeSelection(routeByCode.get(code));
         for(const r of matchBackup(code,rows)){
           const v=line.variants.find(x=>x[7]===r.route_variant);
-          if(v)trackBus(line,v,r,r.latitude,r.longitude,r.gps);
+          trackBus(line,v,r,r.latitude,r.longitude,r.gps);
         }
         checked++;
       }
@@ -3452,6 +3515,7 @@ async function loadVehicles(line) {
     }finally{minuteBusy=false}
   }
   setInterval(minuteScan,60000);
+  setTimeout(minuteScan,4000);
 
 
   function scheduleRowTime(value) {
