@@ -15,6 +15,18 @@ const schema='CREATE TABLE IF NOT EXISTS scans (minute INTEGER PRIMARY KEY, payl
 export function stampWithZone(stamp){
   return /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(stamp)?stamp.replace(' ','T')+'+03:00':stamp;
 }
+async function queryLine(code){
+  const base='https://api.ibb.gov.tr/iett/FiloDurum/SeferGerceklesme.asmx';
+  const method='GetHatOtoKonum_json';
+  const body='<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><GetHatOtoKonum_json xmlns="http://tempuri.org/"><HatKodu>'+code+'</HatKodu></GetHatOtoKonum_json></soap:Body></soap:Envelope>';
+  const res=await fetch(base,{method:'POST',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'text/xml; charset=utf-8','SOAPAction':'"http://tempuri.org/'+method+'"'},body});
+  if(res.status===429)throw Error('429');
+  if(!res.ok)throw Error('İBB '+res.status);
+  const xml=await res.text(),text=xml.match(/<GetHatOtoKonum_jsonResult>([\s\S]*?)<\/GetHatOtoKonum_jsonResult>/)?.[1];
+  if(!text)throw Error('İBB yanıtı boş');
+  const rows=JSON.parse(text.replaceAll('&quot;','"').replaceAll('&amp;','&').replaceAll('&lt;','<').replaceAll('&gt;','>'));
+  return rows.filter(r=>r.kapino&&r.guzergahkodu?.startsWith(code+'_')).map(r=>[r.kapino,r.guzergahkodu,r.son_konum_zamani,r.enlem,r.boylam,r.yakinDurakKodu]);
+}
 async function alternate(code){
   const res=await fetch('https://iettapi.pcislocked.net/v1/routes/'+encodeURIComponent(code)+'/buses',{signal:AbortSignal.timeout(4500),headers:{Accept:'application/json'}});
   if(!res.ok)throw Error(String(res.status));
@@ -34,14 +46,24 @@ const mergeScan = `INSERT INTO scans(minute,payload) VALUES (?,?)
 export async function scan(db,minute,group=0){
   const list=plan(minute).slice(group*47,group*47+47);
   const started=Date.now(), rows={}, errors={},retry=[];
-  let limited=false,retries=0;
+  let limited=false,retries=0,source='alternate';
+  // Check one route first. Never fan out a refusal across the remaining routes.
+  try {rows[list[0]]=await alternate(list[0]);list.shift()}
+  catch(e){
+    if(e.message==='403'||e.message==='401'){
+      source='ibb';
+      try{rows[list[0]]=await queryLine(list[0]);list.shift()}
+      catch(err){errors[list[0]]='403 / '+err.message;limited=true}
+    }else if(e.message==='429'){errors[list[0]]='429';limited=true}
+    else retries++;
+  }
   async function lookup(code,again=false){
     try{
-      rows[code]=await alternate(code);
+      rows[code]=await (source==='ibb'?queryLine:alternate)(code);
       delete errors[code];
     }catch(e){
       errors[code]=e.message;
-      if(e.message==='429')limited=true;
+      if(['403','401','429'].includes(e.message))limited=true;
       else if(!again && !/^4[0-9]{2}$/.test(e.message))retry.push(code);
     }
   }
@@ -52,7 +74,7 @@ export async function scan(db,minute,group=0){
   while(!limited && retry.length && retries<1){
     retries++;await lookup(retry.shift(),true);
   }
-  const payload=JSON.stringify({minute,group,mask:1<<group,rows,errors,retries,source:'alternate',target:141,elapsed:Date.now()-started,progress:true});
+  const payload=JSON.stringify({minute,group,mask:1<<group,rows,errors,retries,source,target:141,elapsed:Date.now()-started,progress:true});
   await db.batch([db.prepare(schema),db.prepare('DELETE FROM scans WHERE minute<=?').bind(minute-1440),
     db.prepare(mergeScan).bind(minute,payload)]);
 }
@@ -79,7 +101,7 @@ export default {
       }
       const coverage=await env.DB.prepare(`SELECT count(DISTINCT CASE WHEN s.minute>=? THEN j.key END) AS six,count(DISTINCT j.key) AS n FROM scans s,
         json_each(s.payload,'$.rows') j WHERE s.minute BETWEEN ? AND ?`).bind(x.minute-5,x.minute-9,x.minute).first();
-      return Response.json({son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)});
+      return Response.json({son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)});
     }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);
     if(!Number.isSafeInteger(after))return new Response('Invalid minute',{status:400});
