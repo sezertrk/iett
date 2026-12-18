@@ -981,6 +981,13 @@ footer a { text-underline-offset: 2px; }
 #health header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #health h2{margin:0 auto 0 0;font-size:20px}
 #health button,#openHealth{border:1px solid #b3cfc7;background:#f2faf6;color:#124e45;padding:7px 10px;border-radius:7px;font-weight:600;cursor:pointer}
+#health{overscroll-behavior:contain}
+#health .quotaRow{display:grid;grid-template-columns:1.65fr .95fr 1.18fr 1fr;gap:5px;font-size:13px;padding:8px 3px;border-bottom:1px solid #dae7df;font-variant-numeric:tabular-nums;align-items:center}
+#health .quotaRow>:not(:first-child){text-align:right;overflow-wrap:anywhere}
+#health .quotaRow progress{grid-column:1/-1;width:100%;height:5px;accent-color:#146457}
+#health .quotaHead{background:#e0efe8;font-weight:700}
+#health #cfReason{color:#9e4217;font-weight:bold}
+#health a{color:#116957}
 #health dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:8px}
 #health dl div{background:#edf5f1;padding:10px;border-radius:8px}
 #health dt,#health p{font-size:13px;color:#42655d}
@@ -1200,6 +1207,12 @@ footer a { text-underline-offset: 2px; }
   </main>
   <dialog id="health" aria-labelledby="healthTitle"><header><h2 id="healthTitle">Sistem istatistikleri</h2><button id="healthRefresh">Yenile</button><button id="closeHealth">Kapat</button></header>
 <h3>Cloudflare · Tarama</h3><dl id="cfHealth">Yükleniyor…</dl>
+<p id="cfReason" role="status"></p><h3>Cloudflare Free · Kota takibi</h3>
+<p id="quotaNote">Sayaçlar yükleniyor…</p>
+<div class="quotaRow quotaHead"><span>Kaynak</span><span>Kullanım</span><span>Limit</span><span>Kalan</span></div>
+<div id="dailyQuota"></div>
+<p>≈ Bu sitenin ölçebildiği kullanıma göre tahmin. Diğer projeler, sayaç öncesi trafik ve bazı sayaç işlemleri dahil değildir. Gerçek kalan kota daha düşük olabilir. Çizgi, ölçüm olmadığını gösterir. Grup değerleri son tur içindir. Bu pencere açıkken Cloudflare 30 saniyede bir yenilenir.</p>
+<p><a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Hesap kullanımı</a> · <a href="https://developers.cloudflare.com/workers/platform/limits/" target="_blank" rel="noopener">Workers limitleri</a> · <a href="https://developers.cloudflare.com/d1/platform/pricing/" target="_blank" rel="noopener">D1 limitleri</a></p>
 <h3>GitHub · Yayınlar</h3><dl id="ghHealth">Yükleniyor…</dl>
 <p>İstanbul saati · GitHub Pages sonuçları son 100 iş akışından alınır. Ziyaretçi ve fatura bilgileri gösterilmez.</p></dialog>
 <dialog id="journal" aria-labelledby="journalTitle">
@@ -2939,21 +2952,63 @@ function observed(code,bus,dir,gps,old){
   }
   async function getJSON(url){
     const r=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(10000)});
+    if(url.startsWith('https://api.github.com/')&&r.headers?.get('x-ratelimit-limit')){
+      const limit=Number(r.headers.get('x-ratelimit-limit'));
+      ghRate={used:limit-Number(r.headers.get('x-ratelimit-remaining')),limit};
+    }
     if(!r.ok)throw Error(String(r.status));return r.json();
   }
-  async function healthData(){
-    const base='https://api.github.com/repos/sezertrk/iett';
-    get('healthRefresh').disabled=true;
-    const [cf,repo,runs]=await Promise.allSettled([getJSON((workerURL||'https://iett.sezertrk.workers.dev')+'/status'),getJSON(base),getJSON(base+'/actions/runs?per_page=100')]);
-    get('healthRefresh').disabled=false;
-    if(cf.value){
-      const x=cf.value, t=Date.parse(x.zaman);
+  const fmtN=n=>Number(n).toLocaleString('tr-TR',{maximumFractionDigits:2});
+  let ghRate=null;
+  function quotaRows(id,rows){
+    const box=get(id);box.replaceChildren();
+    for(const [label,used,limit,unit='',est=false] of rows){
+      const row=make('div','','quotaRow');
+      const known=Number.isFinite(used);
+      const meter=make('progress');meter.max=limit;meter.value=known?Math.min(used,limit):0;
+      meter.setAttribute('aria-label',label);meter.hidden=!known;
+      const prefix=known&&est?'≈ ':'';
+      row.append(make('span',label),make('b',known?prefix+fmtN(used):'—'),make('span',fmtN(limit)+' '+unit),
+       make('b',known?prefix+fmtN(Math.max(0,limit-used)):'—'),meter);
+      box.append(row);
+    }
+  }
+  async function quotaLive(){
+    const target=workerURL||'https://iett.sezertrk.workers.dev';
+    try{
+      const x=await getJSON(target+'/status');
+      const t=Date.parse(x.zaman),q=x.stats||{},m=q.today||{},parts=Object.values(q.groups||{});
+      const mb=q.bytes==null?null:q.bytes/1000000;
+      const error=parts.flatMap(g=>g.failures||[]).join(' ');
+      const reason=[error.includes('timeout')?'İBB yanıt süresi aşıldı':'',error.includes('403')?'Yedek servis erişimi reddetti (403)':''].filter(Boolean);
+      get('cfReason').textContent=(reason.length?reason.join(' · ')+'. ':'')+(x.yanit===0?'Henüz hat yanıtı yok. Cihaz kayıtları ayrı tutulur.':'');
       metricsBox('cfHealth',[
         ['Son tur',t?logDate.format(t)+' '+logClock.format(t):'Bekleniyor'],['Durum',x.durum],
         ['Yanıt veren hat',(x.yanit??0)+' / '+(x.hedef??141)],['Son 6 dk · farklı hat',(x.son6DakikaHat??0)+' / 811'],
-        ['Güncel GPS',x.taramaAnindaGuncelGPS],['Eski veya geçersiz GPS',x.eskiVeyaGecersizGPS],
-        ['Hatalı sorgu',x.hata],['Grup süresi',x.sureSn==null?'—':x.sureSn+' sn']]);
-    }else metricsBox('cfHealth',[['Durum','Sunucuya erişilemedi']]);
+        ['Son 10 dk · farklı hat',(x.son10DakikaHat??0)+' / 811'],['Güncel GPS',x.taramaAnindaGuncelGPS],['Eski GPS',x.eskiVeyaGecersizGPS],
+        ['Hatalı sorgu',x.hata],['Grup süresi',x.sureSn==null?'—':x.sureSn+' sn'],['Yeniden deneme',x.tekrar],
+        ['Zamanlanmış görev',m.scans],['Dış sorgu',m.outbound]]);
+      get('quotaNote').textContent='Son kontrol '+logClock.format(Date.now())+(m.started?' · Sayaç başlangıcı '+logDate.format(m.started)+' '+logClock.format(m.started):' · Sayaçlar bekleniyor')+' · Günlük sıfırlama 03.00 (İstanbul).';
+      quotaRows('dailyQuota',[
+        ['Worker çağrısı',m.inv,100000,'/gün',true],
+        ['D1 satır okuma',m.reads,5000000,'/gün',true],
+        ['D1 satır yazma',m.writes,100000,'/gün',true],
+        ['D1 veritabanı',mb,500,'MB'],['D1 tüm hesap',null,5000,'MB'],
+        ['D1 veritabanı adedi',null,10],['Cron tetikleyicisi',5,5],
+        ...[0,1,2].map(i=>['Grup '+(i+1)+' · dış sorgu',q.groups?.[i]?.calls,50,'/tur']),
+        ['Eşzamanlı bağlantı üst ayarı',4,6],['D1 sorgu · tarama',parts.length?2:null,50,'/görev'],
+        ['CPU · istek',null,10,'ms'],['Bellek',null,128,'MB'],
+        ['GitHub API · tarayıcı',ghRate?.used,ghRate?.limit||60,'/saat']]);
+    }catch{
+      get('cfReason').textContent='İstatistikler yenilenemedi. Varsa son alınan değerler gösteriliyor.';
+    }
+  }
+  setInterval(()=>{if(health.open&&!document.hidden&&!get('healthRefresh').disabled)quotaLive()},30000);
+  async function healthData(){
+    const base='https://api.github.com/repos/sezertrk/iett';
+    get('healthRefresh').disabled=true;
+    const [repo,runs]=await Promise.allSettled([getJSON(base),getJSON(base+'/actions/runs?per_page=100'),quotaLive()]);
+    get('healthRefresh').disabled=false;
     const r=repo.value, jobs=runs.value?.workflow_runs?.filter(x=>x.name==='pages build and deployment')||[];
     metricsBox('ghHealth',[
       ['Depo','sezertrk/iett'],['Boyut',r?(r.size/1024).toFixed(1)+' MiB':'—'],
