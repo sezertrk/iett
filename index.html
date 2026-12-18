@@ -2955,6 +2955,11 @@ function observed(code,bus,dir,gps,old){
     if(url.startsWith('https://api.github.com/')&&r.headers?.get('x-ratelimit-limit')){
       const limit=Number(r.headers.get('x-ratelimit-limit'));
       ghRate={used:limit-Number(r.headers.get('x-ratelimit-remaining')),limit};
+      const row=get('dailyQuota').lastElementChild;
+      if(row&&row.firstChild.textContent.includes('GitHub API')){
+        row.children[1].textContent=String(ghRate.used);row.children[3].textContent=String(limit-ghRate.used);
+        row.lastElementChild.hidden=false;row.lastElementChild.value=ghRate.used;
+      }
     }
     if(!r.ok)throw Error(String(r.status));return r.json();
   }
@@ -2981,7 +2986,7 @@ function observed(code,bus,dir,gps,old){
       const mb=q.bytes==null?null:q.bytes/1000000;
       const error=parts.flatMap(g=>g.failures||[]).join(' ');
       const reason=[error.includes('timeout')?'İBB yanıt süresi aşıldı':'',error.includes('403')?'Yedek servis erişimi reddetti (403)':''].filter(Boolean);
-      get('cfReason').textContent=(reason.length?reason.join(' · ')+'. ':'')+(x.yanit===0?'Henüz hat yanıtı yok. Cihaz kayıtları ayrı tutulur.':'');
+      get('cfReason').textContent=x.durum==='Yedek tarama'?'İBB yedek verisi kaydedildi. Bulut taramasının 141 hatlık hedefi bu turda karşılanmadı.':(reason.length?reason.join(' · ')+'. ':'')+(x.yanit===0?'Henüz hat yanıtı yok. Cihaz kayıtları ayrı tutulur.':'');
       metricsBox('cfHealth',[
         ['Son tur',t?logDate.format(t)+' '+logClock.format(t):'Bekleniyor'],['Durum',x.durum],
         ['Yanıt veren hat',(x.yanit??0)+' / '+(x.hedef??141)],['Son 6 dk · farklı hat',(x.son6DakikaHat??0)+' / 811'],
@@ -2994,10 +2999,10 @@ function observed(code,bus,dir,gps,old){
         ['D1 satır okuma',m.reads,5000000,'/gün',true],
         ['D1 satır yazma',m.writes,100000,'/gün',true],
         ['D1 veritabanı',mb,500,'MB'],['D1 tüm hesap',null,5000,'MB'],
-        ['D1 veritabanı adedi',null,10],['Cron tetikleyicisi',5,5],
+        ['D1 veritabanı adedi',null,10],['D1 satır boyutu · en fazla',null,2,'MB'],['D1 geri yükleme',null,10,'/10 dk'],['D1 geçmiş süresi',null,7,'gün'],['Cron tetikleyicisi',5,5],
         ...[0,1,2].map(i=>['Grup '+(i+1)+' · dış sorgu',q.groups?.[i]?.calls,50,'/tur']),
         ['Eşzamanlı bağlantı üst ayarı',4,6],['D1 sorgu · tarama',parts.length?2:null,50,'/görev'],
-        ['CPU · istek',null,10,'ms'],['Bellek',null,128,'MB'],
+        ['CPU · HTTP isteği',null,10,'ms'],['Worker paket boyutu',null,64,'MiB'],['Bellek',null,128,'MB'],
         ['GitHub API · tarayıcı',ghRate?.used,ghRate?.limit||60,'/saat']]);
     }catch{
       get('cfReason').textContent='İstatistikler yenilenemedi. Varsa son alınan değerler gösteriliyor.';

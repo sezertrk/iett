@@ -113,7 +113,7 @@ async function rescue(request,db){
   if(!Number.isInteger(minute)||minute<now-1||minute>now||!keys.length||keys.length>10||
     !keys.every(c=>lines.includes(c)&&Array.isArray(rows[c])&&rows[c].every(r=>Array.isArray(r)&&r.length===6&&String(r[1]).startsWith(c+'_'))))
     return new Response(null,{status:400});
-  const payload=JSON.stringify({minute,source:'ibb',backup:true,target:10,rows,errors:{},retries:0,progress:false});
+  const payload=JSON.stringify({minute,source:'ibb',backup:true,target:9,rows,errors:{},retries:0,progress:false});
   const result=await db.batch([db.prepare(schema),db.prepare(`INSERT INTO scans VALUES (?,?)
     ON CONFLICT(minute) DO UPDATE SET payload=excluded.payload
     WHERE json_extract(scans.payload,'$.rows')='{}'`).bind(minute,payload)]);
@@ -152,7 +152,7 @@ export default {
       const coverage=coverageResult.results[0];
       count([latest,usage,coverageResult]);
       const stats={today:usage.results[0]||null,bytes:usage.meta?.size_after,groups:x.usage||{},mask:x.mask,errors:Object.values(x.errors).slice(0,3)};
-      return Response.json({stats,son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.backup?'Yedek tarama':x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)},{headers});
+      return Response.json({stats,son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:x.backup?null:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.backup?'Yedek tarama':x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)},{headers});
     }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);
     if(!Number.isSafeInteger(after))return new Response('Invalid minute',{status:400});
