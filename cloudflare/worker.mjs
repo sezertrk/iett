@@ -15,13 +15,13 @@ const schema='CREATE TABLE IF NOT EXISTS scans (minute INTEGER PRIMARY KEY, payl
 export function stampWithZone(stamp){
   return /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(stamp)?stamp.replace(' ','T')+'+03:00':stamp;
 }
-async function queryLine(code){
+async function queryLine(code,timeout=6000){
   const base='https://api.ibb.gov.tr/iett/FiloDurum/SeferGerceklesme.asmx';
   const method='GetHatOtoKonum_json';
   const body='<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><GetHatOtoKonum_json xmlns="http://tempuri.org/"><HatKodu>'+code+'</HatKodu></GetHatOtoKonum_json></soap:Body></soap:Envelope>';
-  const res=await fetch(base,{method:'POST',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'text/xml; charset=utf-8','SOAPAction':'"http://tempuri.org/'+method+'"'},body});
+  const res=await fetch(base,{method:'POST',signal:AbortSignal.timeout(timeout),headers:{'Content-Type':'text/xml; charset=utf-8','SOAPAction':'"http://tempuri.org/'+method+'"'},body});
   if(res.status===429)throw Error('429');
-  if(!res.ok)throw Error('İBB '+res.status);
+  if(!res.ok)throw Error(String(res.status));
   const xml=await res.text(),text=xml.match(/<GetHatOtoKonum_jsonResult>([\s\S]*?)<\/GetHatOtoKonum_jsonResult>/)?.[1];
   if(!text)throw Error('İBB yanıtı boş');
   const rows=JSON.parse(text.replaceAll('&quot;','"').replaceAll('&amp;','&').replaceAll('&lt;','<').replaceAll('&gt;','>'));
@@ -46,47 +46,69 @@ const mergeScan = `INSERT INTO scans(minute,payload) VALUES (?,?)
 export async function scan(db,minute,group=0){
   const list=plan(minute).slice(group*47,group*47+47);
   const started=Date.now(), rows={}, errors={},retry=[];
-  let limited=false,retries=0,source='alternate';
-  // Check one route first. Never fan out a refusal across the remaining routes.
-  try {rows[list[0]]=await alternate(list[0]);list.shift()}
-  catch(e){
-    if(e.message==='403'||e.message==='401'){
-      source='ibb';
-      try{rows[list[0]]=await queryLine(list[0]);list.shift()}
-      catch(err){errors[list[0]]='403 / '+err.message;limited=true}
-    }else if(e.message==='429'){errors[list[0]]='429';limited=true}
-    else retries++;
+  let limited=false,retries=0,source='ibb',calls=0;
+  const failures=[];
+  async function get(code,probe=false){
+    if(calls>=48 || Date.now()-started>=47000)throw Error('budget');
+    calls++;
+    return source==='ibb'?queryLine(code,probe?18000:6000):alternate(code);
+  }
+  for(const provider of ['ibb','alternate']){
+    source=provider;
+    try{
+      rows[list[0]]=await get(list[0],true);list.shift();break;
+    }catch(e){
+      failures.push(provider+' '+(e.name==='TimeoutError'?'timeout':e.message.slice(0,60)));
+      if(provider==='alternate'){
+        errors[list[0]]=e.message==='429'?'429':failures.join(' / ');
+        limited=true;
+      }
+    }
   }
   async function lookup(code,again=false){
     try{
-      rows[code]=await (source==='ibb'?queryLine:alternate)(code);
+      rows[code]=await get(code);
       delete errors[code];
     }catch(e){
       errors[code]=e.message;
-      if(['403','401','429'].includes(e.message))limited=true;
+      if(['403','401','429','budget'].includes(e.message))limited=true;
       else if(!again && !/^4[0-9]{2}$/.test(e.message))retry.push(code);
     }
   }
   async function run(){
-    while(!limited && list.length)await lookup(list.shift());
+    while(!limited && list.length && Date.now()-started<47000 && calls<48)await lookup(list.shift());
   }
   await Promise.all(Array.from({length:4},run));
-  while(!limited && retry.length && retries<1){
+  while(!limited && retry.length && calls<48 && retries<1){
     retries++;await lookup(retry.shift(),true);
   }
-  const payload=JSON.stringify({minute,group,mask:1<<group,rows,errors,retries,source,target:141,elapsed:Date.now()-started,progress:true});
-  await db.batch([db.prepare(schema),db.prepare('DELETE FROM scans WHERE minute<=?').bind(minute-1440),
+  const payload=JSON.stringify({minute,group,usage:{[group]:{calls,failures,source,ms:Date.now()-started}}, mask:1<<group,rows,errors,retries,source,target:141,elapsed:Date.now()-started,progress:true});
+  const saved=await db.batch([db.prepare(schema),db.prepare('DELETE FROM scans WHERE minute<=?').bind(minute-1440),
     db.prepare(mergeScan).bind(minute,payload)]);
+  if(db.batch && saved?.[0]?.meta)await meter(db,saved,calls,1);
+}
+const quotaSchema='CREATE TABLE IF NOT EXISTS counters(day INTEGER PRIMARY KEY, started INTEGER, inv INTEGER, reads INTEGER, writes INTEGER, outbound INTEGER, scans INTEGER)';
+async function meter(db,results,calls=0,cron=0){
+  const day=Math.floor(Date.now()/86400000);
+  const reads=results.reduce((n,r)=>n+(r?.meta?.rows_read||0),0);
+  const writes=results.reduce((n,r)=>n+(r?.meta?.rows_written||0),0);
+  await db.batch([db.prepare(quotaSchema),db.prepare(`INSERT INTO counters VALUES(?,?,1,?,?,?,?)
+    ON CONFLICT(day) DO UPDATE SET inv=inv+1,reads=reads+excluded.reads,writes=writes+excluded.writes,
+    outbound=outbound+excluded.outbound,scans=scans+excluded.scans`).bind(day,Date.now(),reads,writes+1,calls,cron)]);
 }
 export default {
   async scheduled(event,env){await scan(env.DB,Math.floor(event.scheduledTime/60000),partition(event.cron))},
-  async fetch(request,env){
+  async fetch(request,env,ctx){
     const u=new URL(request.url);
     if(request.method!=='GET'||!['/','/status','/scans'].includes(u.pathname))return new Response('Not found',{status:404});
-    await env.DB.prepare(schema).run();
+    const db=env.DB;
+    const meta=await db.batch([db.prepare(schema),db.prepare(quotaSchema)]);
+    function count(results){if(ctx?.waitUntil)ctx.waitUntil(meter(db,meta.concat(results)).catch(()=>{}))}
+
     const headers={'Access-Control-Allow-Origin':'https://sezertrk.github.io','Content-Type':'application/json; charset=utf-8','Cache-Control':'public, max-age=20'};
     if(u.pathname!=='/scans'){
-      const item=await env.DB.prepare('SELECT payload FROM scans ORDER BY minute DESC LIMIT 1').first();
+      const [latest,usage]=await db.batch([db.prepare('SELECT payload FROM scans ORDER BY minute DESC LIMIT 1'),db.prepare('SELECT * FROM counters WHERE day=?').bind(Math.floor(Date.now()/86400000))]);
+      const item=latest.results[0];
       if(!item)return Response.json({durum:'İlk tarama bekleniyor'});
       const x=JSON.parse(item.payload);
       const fresh=new Set(),all=new Set();
@@ -99,13 +121,16 @@ export default {
           if(gps>=ref-300000 && gps<=ref+30000)fresh.add(id);
         }
       }
-      const coverage=await env.DB.prepare(`SELECT count(DISTINCT CASE WHEN s.minute>=? THEN j.key END) AS six,count(DISTINCT j.key) AS n FROM scans s,
-        json_each(s.payload,'$.rows') j WHERE s.minute BETWEEN ? AND ?`).bind(x.minute-5,x.minute-9,x.minute).first();
-      return Response.json({son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)},{headers});
+      const coverageResult=await env.DB.prepare(`SELECT count(DISTINCT CASE WHEN s.minute>=? THEN j.key END) AS six,count(DISTINCT j.key) AS n FROM scans s,
+        json_each(s.payload,'$.rows') j WHERE s.minute BETWEEN ? AND ?`).bind(x.minute-5,x.minute-9,x.minute).all();
+      const coverage=coverageResult.results[0];
+      count([latest,usage,coverageResult]);
+      const stats={today:usage.results[0]||null,bytes:usage.meta?.size_after,groups:x.usage||{},mask:x.mask,errors:Object.values(x.errors).slice(0,3)};
+      return Response.json({stats,son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)},{headers});
     }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);
     if(!Number.isSafeInteger(after))return new Response('Invalid minute',{status:400});
     const result=await env.DB.prepare('SELECT payload FROM scans WHERE minute>? AND (COALESCE(json_extract(payload, \'$.progress\'),0)=0 OR minute*60000+90000<=?) ORDER BY minute LIMIT 15').bind(after,Date.now()).all();
-    return new Response('['+result.results.map(x=>x.payload).join(',')+']',{headers});
+    count([result]);return new Response('['+result.results.map(x=>x.payload).join(',')+']',{headers});
   }
 };
