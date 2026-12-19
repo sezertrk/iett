@@ -1117,6 +1117,97 @@ footer a { text-underline-offset: 2px; }
 #journal .view-bar select{max-width:100%}
 @media(max-height:820px),(max-width:700px){#journal .journal-wrap:has(#fiveBoard:not([hidden])){overflow:auto}#fiveBoard:not([hidden])~.journal-body{min-height:300px}}
 
+/* Journey workspace */
+#journal{width:98vw;max-width:98vw;max-height:98dvh;border-radius:12px}
+#journal .journal-wrap{height:97dvh;min-height:0;overflow:hidden}
+#journal .journal-top{padding:7px 13px;gap:12px}
+#journalTitle{flex:none;font-size:17px}
+#logStatus{flex:1;padding:0;color:#daf0e8;font-size:13px;line-height:1.3;text-align:center}
+#journal .journal-top button{font-size:13px;padding:6px 10px;white-space:nowrap}
+#journal #closeLog{font-size:19px;padding:5px 9px}
+#logStats{gap:5px 24px;padding:7px 14px;font-size:13px}
+#logStats span{display:flex;align-items:baseline;gap:6px}
+#logStats b{font-size:15px}
+#logStats span:first-child{font-weight:650;padding-right:20px;border-right:1px solid #bfd5c7}
+#logStats span:first-child b{color:#126453}
+.journal-body{position:relative;grid-template-columns:clamp(188px,14vw,276px) minmax(0,1fr) clamp(246px,17vw,318px);grid-template-rows:minmax(0,1fr)}
+.journal-caption{display:flex;padding:8px 11px;font-size:13px;background:#f7f9f5}
+#journal .journey{font-size:13px;padding:11px 10px}
+.journey strong,.journey span{font-size:12px}
+#journeyHead{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:15px;row-gap:3px;padding:9px 12px;font-size:15px;line-height:1.3}
+#journeyHead b{font-weight:750}
+#journeyHead span,#journeyHead em{font-size:12px;margin:0;line-height:1.3}
+#journeyHead span:first-of-type{color:#205a4e;font-weight:650}
+#passList{display:grid;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));align-items:start;gap:0;min-width:0}
+#passList table{table-layout:fixed;font-size:var(--stopSize,13px)}
+#passList table+table{border-left:2px solid #c0d5ca}
+#passList table :is(th,td){padding:0 4px;height:var(--row,25px);font-size:inherit;line-height:1.1}
+#passList th{z-index:1;background:#eaf2ed;color:#214f45}
+#passList table :is(th,td):first-child{width:2.55em}
+#passList table :is(th,td):nth-child(3){width:7.9em}
+#passList table :is(th,td):last-child{width:8.4em;padding-right:7px}
+#passList td:nth-child(2){overflow-wrap:anywhere}
+#passList small{display:inline;font-size:.78em;font-weight:700;margin-right:3px}
+#passList tr.latest td:first-child{box-shadow:inset 3px 0 #1a806a;font-weight:750;color:#155c4d}
+#passList tbody tr:not(.latest,.warning,.severe):hover{background:#f1f6f2}
+#logRail{min-height:0;overflow:auto;overscroll-behavior:contain;background:#f6f9f5;border-left:1px solid var(--border);padding:0 11px 10px;scrollbar-width:thin}
+#logRail .view-bar,#logRail .journal-tools,#logRail .pagePair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0}
+#logRail h3{grid-column:1/-1;margin:13px 0 1px;font-size:12px;color:#46665d;font-weight:700;line-height:1.2}
+#logRail .view-bar select,#logRail .journal-tools label:first-of-type,#logRail #dayBox{grid-column:1/-1;width:100%}
+#logRail [hidden]{display:none!important}
+#journal #logRail :is(button,input,select){width:100%;min-width:0;min-height:32px;height:auto;padding:6px 4px;font-size:12px;line-height:1.24}
+#journal #logRail input,#journal #logRail select{padding-inline:7px}
+#logRail label{font-size:12px}
+#logRail .pagePair{margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
+#logRail .journal-help{max-height:none;padding:12px 0;font-size:12px}
+#logRail #fiveBoard{padding:6px;margin:6px 0;max-height:none;background:#e0efe7}
+#logRail #fiveBoard :is(time,small){font-size:11px}
+#logRail .fiveRow{gap:4px}
+#logRail .fiveTimes{gap:2px}
+#railSwitch{display:none}
+@media(max-width:1199px){
+ .journal-body{grid-template-columns:184px minmax(0,1fr)}
+ #railSwitch{display:block}
+ #logRail{position:absolute;inset:0 0 0 auto;z-index:3;width:min(305px,95%);box-shadow:-8px 0 18px #123c371a}
+ #journal:not(.filtersOpen) #logRail{display:none}
+ #logStats{gap:4px 12px;font-size:12px}
+ #logStatus{font-size:12px}
+}
+@media(max-width:820px){
+ #journal .journal-top{flex-wrap:wrap;gap:5px;padding:6px 8px}
+ #journalTitle{flex:1;font-size:14px}
+ #logStatus{order:5;flex:1 0 100%;text-align:left;font-size:11px}
+ #logStats{padding:4px 8px;font-size:11px;gap:2px 10px}
+ #logStats b{font-size:12px}
+ #logStats span:first-child{padding:0;border:0}
+ .journal-body{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr)}
+ .journeys{border:0;border-bottom:1px solid var(--border)}
+ .journal-caption{display:none}
+ #journeyList{flex:auto;display:flex;max-height:95px}
+ #journal .journey{flex:0 0 190px;padding:7px 9px;border-right:1px solid var(--border)}
+ #journeyHead{padding:6px 8px;gap:2px 8px;font-size:13px}
+ #journeyHead span,#journeyHead em{font-size:11px}
+ #passList table :is(th,td):nth-child(3){width:6em}
+ #passList small{display:block}
+ #passList table :is(th,td):last-child{width:7em}
+}
+@media(min-width:1200px) and (max-height:790px){
+ #logRail h3{margin:8px 0 0}
+ #logRail .view-bar,#logRail .journal-tools,#logRail .pagePair{gap:5px}
+ #journal #logRail :is(button,select,input){font-size:11.8px;min-height:30px;padding:5px 3px}
+ #logRail .pagePair{padding-top:6px;margin-top:6px}
+ #logRail .journal-help{padding:8px 0 0}
+}
+@media(min-width:1200px) and (max-height:680px){
+ #journal #logRail :is(button,select,input){font-size:11.5px;min-height:27px;padding:4px 2px}
+ #logRail .view-bar,#logRail .journal-tools,#logRail .pagePair{gap:4px}
+ #logRail h3{margin:6px 0 0}
+ #logRail{padding-inline:8px}
+ #journeyHead{padding-block:6px}
+ #logStats{padding-block:4px}
+ #journal .journal-top{padding-block:5px}
+}
+
   </style>
 </head>
 <body>
@@ -1219,18 +1310,31 @@ footer a { text-underline-offset: 2px; }
     <div class="journal-wrap">
       <div class="journal-top">
         <h2 id="journalTitle">Sefer kayıtları</h2>
+        <div class="journal-state" id="logStatus" role="status"></div>
+        <button id="railSwitch" aria-controls="logRail" aria-expanded="false">Filtreler</button>
         <button id="exportLog" type="button" title="Açık sayfadaki seferlerin tüm duraklarını indir">CSV indir</button>
         <button id="closeLog" aria-label="Kayıtları kapat" type="button" autofocus>×</button>
       </div>
+      <div id="logStats"></div>
+      <div class="journal-body">
+        <div class="journeys">
+          <div class="journal-caption"><span id="logCount">Seferler</span></div>
+          <div id="journeyList" aria-label="Kayıtlı seferler" role="group"></div>
+        </div>
+        <section class="passages" aria-label="Sefer ayrıntısı">
+          <div id="journeyHead"></div>
+          <div id="passList" tabindex="0" aria-label="Durak geçiş saatleri"></div>
+        </section>
+        <aside id="logRail" aria-label="Sefer seçenekleri">
       <div class="view-bar">
-        <button id="cloudTrips" aria-pressed="true">GitHub arşivi</button>
+        <h3>Veri kaynağı</h3><button id="cloudTrips" aria-pressed="true">GitHub arşivi</button>
         <button id="workerSetup">Sunucu ayarı</button>
         <button id="deviceTrips" aria-pressed="false">Bu cihaz</button>
         <button id="driveOpen" aria-pressed="false" title="Drive klasöründen veya indirilenlerden günlük JSON seç">Drive dosyası aç</button>
         <input id="driveFile" type="file" accept=".json,application/json" hidden>
-        <button id="allTrips" aria-pressed="true">Seferler</button>
+        <h3>Görünüm</h3><button id="allTrips" aria-pressed="true">Seferler</button>
         <button id="exceptionTrips" aria-pressed="false">Anomaliler</button>
-        <button type="button" id="newFirst" aria-pressed="true">Kalkış · En geç</button>
+        <h3>Kalkış sırası ve saatleri</h3><button type="button" id="newFirst" aria-pressed="true">Kalkış · En geç</button>
         <button type="button" id="oldFirst" aria-pressed="false">Kalkış · En erken</button>
         <button id="prevFive" aria-pressed="false" aria-controls="fiveBoard">Son 5 kalkış</button>
         <button id="nextFive" aria-pressed="false" aria-controls="fiveBoard">Sonraki 5 kalkış</button>
@@ -1258,30 +1362,21 @@ footer a { text-underline-offset: 2px; }
       </div>
       <section hidden id="fiveBoard" aria-label="Planlı kalkışlar"></section>
       <div class="journal-tools">
-        <label>Hatlar · virgülle ayır<input id="logLine" type="search" placeholder="Tümü veya 142, 146-1" autocomplete="off"></label>
+        <h3>Filtreler</h3><label>Hatlar · virgülle ayır<input id="logLine" type="search" placeholder="Tümü veya 142, 146-1" autocomplete="off"></label>
         <label>Araç<input type="search" id="logBus" placeholder="Araç no"></label>
         <label>Dönem<select id="logDay"><option value="">Tüm zamanlar</option><option value="today">Bugün</option><option value="yesterday">Dün</option><option value="pick">Gün seç</option></select></label>
         <label id="dayBox" hidden>Tarih<input type="date" id="exactDay"></label>
         <button type="button" id="useLines">Haritadaki hatlar</button>
         <button type="button" id="clearLog">Sıfırla</button>
       </div>
-      <div id="logStats"></div>
-      <div class="journal-state" id="logStatus" role="status"></div>
-      <div class="journal-body">
-        <div class="journeys">
-          <div class="journal-caption"><span id="logCount">Seferler</span><button type="button" id="earlier">Önceki</button><button type="button" id="later">Sonraki</button></div>
-          <div id="journeyList" aria-label="Kayıtlı seferler" role="group"></div>
-        </div>
-        <section class="passages" aria-label="Sefer ayrıntısı">
-          <div id="journeyHead"></div>
-          <div id="passList" tabindex="0" aria-label="Durak geçiş saatleri"></div>
-        </section>
-      </div>
+<div class="pagePair"><button type="button" id="earlier">Önceki</button><button type="button" id="later">Sonraki</button></div>
       <details class="journal-help"><summary>GPS saatleri ve hesaplama yöntemi</summary>
         <p>Ardışık iki durak arasında 5 dakika ve üzeri uyarı üretir. GPS boşluğu varsa neden belirlenemez. İlk duraktan ayrılış, dosyadaki aynı güzergâh ve gün tipinin en yakın tarifesiyle karşılaştırılır. 5–10 dakika fark uyarı, 10 dakikanın üzeri belirgin sapma sayılır. Araç ile planlı sefer eşleşmesi kesin değildir.</p><p>İstanbul saati kullanılır. Gün, ilk gözlem tarihinde başlar. GPS durak yakınındaki konum saatidir. ≈ tahmin, — eksik kayıttır. Tam sefer için kalkış ve varış gözlemi, en az %80 durak kaydı ve en fazla 150 saniyelik veri aralığı gerekir.</p>
         <p>Uç değerler filtrelenmiş gruptaki sıralamayı gösterir. İki tahmine dayanan, 5 saniyeden kısa veya 60 dakikadan uzun aralıklar ile fiziksel olarak tutarsız hızlar elenir. Bekleme, rota dışı süre ve GPS kesintisi uyarısı 5 dakikadan başlar. Trafik yorumu aynı güzergâhta aynı durak çiftinden 15 dakika önce veya sonra geçen en az iki başka otobüsün GPS sürelerine dayanır. Doğrudan yol ölçümü değildir. Trafik veya seyrek sorgulama da bu sonuçlara yol açabilir.</p>
         <p>Normal süre, İBB güzergâh verisindeki referans süredir. Seçili hatlar yaklaşık 10 saniyede bir sorgulanır. Bu cihazda canlı takip açıkken her dakika 142A, 142, 142B, 146 ve sıradaki 6 hat kontrol edilir. Tarayıcı arka planda taramayı yavaşlatabilir. GitHub arşivi önceki kayıtları gösterir. Sunucu ayarından bağlanan Cloudflare son 30 dakikayı gösterir. Cloudflare her dakika 142A, 142, 142B ve 146 ile sıradaki 137 hattı sorgular. Tüm hatlar için hedef süre 6 dakikadır. Deparlar ana hattın yanıtından ayrılır. Eksik GPS verisi seferin yapılmadığını göstermez. Cloudflare son 24 saati saklar. GitHub yedeği en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
       </details>
+        </aside>
+      </div>
     </div>
   </dialog>
 
@@ -2934,7 +3029,7 @@ function unusualLegs(t){
     if(u&&!validWorker(u)){alert('Geçerli bir workers.dev adresi girin.');return}
     workerURL=u;
     try{localStorage.setItem('iettWorker',u)}catch{}
-    snapshot=null;attempt=0;readError=false;generation++;reading=false;sourceChoice(true);
+    scanCache.clear();snapshot=null;attempt=0;readError=false;generation++;reading=false;sourceChoice(true);
   };
 function observed(code,bus,dir,gps,old){
   const branch=code+'_'+dir+'_BELIRSIZ';
@@ -3048,8 +3143,13 @@ function observed(code,bus,dir,gps,old){
           if(typeof id!=='string'||typeof stamp!=='string')continue;
           const gps=alt?.gps??Date.parse(stamp.replace(' ','T')+'+03:00'),lat=Number(y),lon=Number(x);
           if(!(gps>=scan.minute*60000-300000&&gps<=scan.minute*60000+60000&&lat>=40.5&&lat<=41.7&&lon>=27.5&&lon<=30.5))continue;
-          const v=line.variants.find(v=>v[7]===(alt?.route_variant||branch)),bus=id.replace(/[\s-]/g,'').toUpperCase(),old=recent.get(bus);
+          let v=line.variants.find(v=>v[7]===(alt?.route_variant||branch));const bus=id.replace(/[\s-]/g,'').toUpperCase(),old=recent.get(bus);
           if(!bus||old&&old.last>=gps)continue;
+          // A shared stop on the same direction should not split a continuous trip.
+          if(!v&&alt&&old?.code===code&&!old.end&&gps-old.last<=240000&&
+             alt.candidates.includes(old.branch)&&(!seq||!old.lastSeq||seq>=old.lastSeq-1)){
+            v=line.variants.find(v=>v[7]===old.branch);
+          }
           if(!v){
             if(!alt)continue;
             const t=observed(code,bus,dir,gps,old);
@@ -3057,26 +3157,45 @@ function observed(code,bus,dir,gps,old){
           }
           if(old?.source==='uncertain'&&old.code===code&&gps-old.last<=900000)records.delete(old.key);
           const t=advance(line,v,{latitude:lat,longitude:lon,kapino:bus,source:alt?.source||'ibb',stop_sequence:seq,nearest_stop:stop},gps,old);
+          t.lastSeq=Number(seq)||0;
           t.stats=metrics(t,v);recent.set(bus,t);records.set(t.key,t);fixes++;
         }
       }
     }
-    return {time:scans.at(-1).minute*60000,checked:[...checked],rows:[...records.values()],total:baseCount,fixes};
+    const lastReply=scans.findLast(scan=>Object.keys(scan.rows).length);
+    return {time:(lastReply||scans.at(-1)).minute*60000,checked:[...checked],rows:[...records.values()],total:baseCount,fixes};
   }
+  const scanCache=new Map();
+  function pollArchive(){
+    if(journal.open && cloud && !document.hidden)refreshArchive();
+  }
+  setInterval(pollArchive,1000);
+  document.addEventListener('visibilitychange',pollArchive);
   async function refreshArchive(){
-    if(reading || Date.now()-attempt<60000)return;
+    if(reading || Date.now()-attempt<(workerURL?15000:60000))return;
     reading=true;attempt=Date.now();const epoch=generation;
     try{
       if(workerURL){try{
         const start=Math.floor(attempt/60000)-30;
-        const groups=await Promise.all([start,start+15].map(async after=>{
-          const r=await fetch(workerURL+'/scans?after='+after,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});
+        // Recheck the last few minutes because signed GPS may arrive after an empty cron.
+        const cursor=Math.max(...scanCache.keys());
+        const ranges=cursor>=start+18?[cursor-3]:[start,start+15];
+        const groups=await Promise.all(ranges.map(async after=>{
+          const r=await fetch(workerURL+'/scans?after='+after+'&tick='+Math.floor(attempt/15000),{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
           if(!r.ok)throw Error();
-          return (await r.json()).filter(x=>x.minute>after&&x.minute<=after+15);
+          return (await r.json()).filter(x=>x.minute>after&&x.minute<=after+15&&x.minute<=start+30);
         }));
         if(epoch!==generation)return;
         const hadBackup=useLocalBackup();
-        snapshot=cloudData(groups.flat());readError=false;
+        let changed=!snapshot||readError||snapshot.fallback;
+        for(const minute of scanCache.keys())if(minute<=start){scanCache.delete(minute);changed=true}
+        for(const scan of groups.flat()){
+          const old=scanCache.get(scan.minute);
+          if(!old||JSON.stringify(old.rows)!==JSON.stringify(scan.rows))changed=true;
+          scanCache.set(scan.minute,scan);
+        }
+        if(!changed){reading=false;return}
+        snapshot=cloudData([...scanCache.values()].sort((a,b)=>a.minute-b.minute));readError=false;
         if(!hadBackup&&useLocalBackup()&&lineFilter.value==='142A, 146-1'&&selected.size)lineFilter.value=[...selected.keys()].join(', ');
       }catch(e){
         if(epoch!==generation)return;
@@ -3093,7 +3212,7 @@ function observed(code,bus,dir,gps,old){
       }
     }catch{if(epoch!==generation)return;readError=true}
     reading=false;
-    if(journal.open && cloud){renderedList=renderedKey='';renderBook()}
+    if(journal.open && cloud)renderBook()
   }
   let driveData=null;
   get('driveOpen').onclick=()=>get('driveFile').click();
@@ -3140,6 +3259,7 @@ function observed(code,bus,dir,gps,old){
     let result,remote=false;
     if(token!==jobs)return;
     if(!remote)result=localRecords(p);
+    if(page>0&&!result.rows.length){page=Math.max(0,Math.ceil(result.total/result.size)-1);result=localRecords(p)}
     shownTrips=result.rows;
     const total=result.total;
     get('cloudTrips').textContent=workerURL?'Cloudflare · 30 dk':'GitHub arşivi';
@@ -3147,17 +3267,21 @@ function observed(code,bus,dir,gps,old){
     get('deviceTrips').setAttribute('aria-pressed',String(!cloud&&!driveData));get('driveOpen').setAttribute('aria-pressed',String(!!driveData));
     if(cloud)refreshArchive();
     const status=driveData?'Dosya · '+driveData.name+' · '+driveData.rows.length+' kayıt · Yenilemek için tekrar açın':cloud?(snapshot?.fallback?'Cloudflare verisi bekleniyor · GitHub yedeği · ':'')+(readError?'Arşiv yenilenemedi · ':'')+(snapshot?
-      (snapshot.checked.length?'Son tarama ':'Kaynaklara ulaşılamadı · Son deneme ')+logDate.format(snapshot.time)+' '+logClock.format(snapshot.time)+' · '+snapshot.checked.length+'/'+(snapshot.total||28)+' hat yanıt verdi · '+(snapshot.started?Math.round((snapshot.time-snapshot.started)/1000)+' sn · ':'')+snapshot.fixes+' yeni GPS · '+snapshot.rows.length+' kayıt'+(Date.now()-snapshot.time>1200000?' · Tarama gecikti':''):
+      (snapshot.checked.length?'Son tarama ':'Kaynaklara ulaşılamadı · Son deneme ')+logDate.format(snapshot.time)+' '+logClock.format(snapshot.time)+' · '+snapshot.checked.length+'/'+(snapshot.total||28)+' hat yanıt verdi · '+(snapshot.started?Math.round((snapshot.time-snapshot.started)/1000)+' sn · ':'')+snapshot.fixes+' yeni GPS · '+snapshot.rows.length+' kayıt'+(Date.now()-snapshot.time>(workerURL?180000:1200000)?' · Tarama gecikti':''):
       reading?'Arşiv yükleniyor…':'Bu cihaz sekmesinde yerel kayıtları görebilirsiniz.'):(storageOK?'Bu tarayıcıdaki kayıtlar · 7 gün':'Geçici kayıtlar · Depolama kapalı');
     get('logStatus').textContent=useLocalBackup()?'Cloudflare taraması kesildi. Bu cihazdaki kayıtlar gösteriliyor. Sonraki kontrolde tekrar denenecek.':status+(!cloud&&!driveData&&liveEnabled?minuteNote:'');
     const stats=get('logStats');
     stats.replaceChildren();
-    for(const [label,value] of [['Kayıt',total],['Tam sefer',result.complete],['En uzun',duration(result.longest)],['En kısa',duration(result.shortest)]]){
+    const cloudView=cloud&&!useLocalBackup()&&!driveData;
+    const allCount=driveData?driveData.rows.length:cloudView?snapshot?.rows.length:book.size;
+    const scope=cloudView&&workerURL?' · son 30 dk':driveData?' · dosya':cloudView?' · arşiv':' · cihaz';
+    for(const [label,value] of [['Toplam sefer kaydı'+scope,allCount??'—'],['Filtrelenen',total],['Tam sefer',result.complete],['En uzun',duration(result.longest)],['En kısa',duration(result.shortest)]]){
       const span=make('span',label+' ');span.append(make('b',String(value)));stats.append(span);
     }
     get('earlier').disabled=page===0;
     get('later').disabled=(page+1)*result.size>=total;
-    const chosen=shownTrips.find(t=>t.key===chosenKey)||shownTrips[0];
+    const prevChosen=tripList.querySelector('[aria-pressed=true]')?.dataset;
+    const chosen=shownTrips.find(t=>t.key===chosenKey)||shownTrips.find(t=>chosenKey&&prevChosen?.bus===t.bus&&prevChosen?.branch===t.branch&&t.start<=Number(prevChosen.last)&&t.last>=Number(prevChosen.last))||shownTrips[0];
     chosenKey=chosen?.key||'';
     get('exportLog').disabled=!chosen;
     get('logCount').textContent=total>100?(page+1)+' / '+Math.ceil(total/result.size):total+' sefer';
@@ -3165,7 +3289,7 @@ function observed(code,bus,dir,gps,old){
     const rows=document.createDocumentFragment();
     for(const t of shownTrips){
       const v=tripVariant(t),b=make('button','','journey');
-      b.type='button';b.dataset.key=t.key;
+      b.type='button';b.dataset.key=t.key;b.dataset.bus=t.bus;b.dataset.branch=t.branch;b.dataset.last=t.last;
       b.setAttribute('aria-pressed',String(t===chosen));
       b.style.setProperty('--side',directions[v?variantSide(v):'unknown'].color);
       b.append(make('strong',v?.[0]||(t.source==='uncertain'?'Depar belirsiz':'—')),document.createTextNode((t.route||t.code)+' · '+t.bus),
@@ -3178,9 +3302,61 @@ function observed(code,bus,dir,gps,old){
     tripList.replaceChildren(rows);tripList.scrollTop=oldTop;
     renderPassages(chosen);
   }
+  const railButton=get('railSwitch');
+  journal.addEventListener('click',e=>{
+    if(journal.classList.contains('filtersOpen')&&!e.target.closest('#logRail,#railSwitch'))toggleRail(false);
+  });
+  function toggleRail(open){
+    journal.classList.toggle('filtersOpen',open);
+    railButton.setAttribute('aria-expanded',String(open));
+    railButton.textContent=open?'Gizle':'Filtreler';
+  }
+  railButton.onclick=()=>toggleRail(!journal.classList.contains('filtersOpen'));
+  journal.addEventListener('close',()=>toggleRail(false));
+  journal.addEventListener('cancel',e=>{
+    if(journal.classList.contains('filtersOpen')){e.preventDefault();toggleRail(false)}
+  });
+  let currentTable=null;
+  function layoutStops(follow=false){
+    if(!currentTable||!journal.open)return;
+    const {table,rows,latest}=currentTable;
+    const w=passList.clientWidth,h=passList.clientHeight;
+    if(!w||!h||!rows.length)return;
+    const old=passList.scrollTop;
+    const maxCols=Math.max(1,Math.floor(w/392));
+    let cols=1;
+    while(cols<maxCols&&h/(Math.ceil(rows.length/cols)+1)<21)cols++;
+    const chunk=Math.ceil(rows.length/cols);
+    const rowHeight=Math.max(cols>1?14:22,Math.min(33,Math.floor((h-2)/(chunk+1))));
+    const size=Math.max(11,Math.min(15,Math.floor(rowHeight*.73),Math.floor(w/cols/35)));
+    passList.style.setProperty('--cols',cols);
+    passList.style.setProperty('--row',rowHeight+'px');
+    passList.style.setProperty('--stopSize',size+'px');
+    const tables=[];
+    for(let i=0;i<rows.length;i+=chunk){
+      const part=table.cloneNode(false);
+      part.append(table.tHead.cloneNode(true));
+      const body=part.createTBody();
+      body.append(...rows.slice(i,i+chunk));
+      tables.push(part);
+    }
+    passList.replaceChildren(...tables);
+    if(cols>1){
+      // Only compact long labels, keeping both the stop name and the recorded times intact.
+      const cells=rows.flatMap(row=>Array.from(row.cells).slice(1));
+      for(const cell of cells)cell.style.whiteSpace='nowrap';
+      const sizes=cells.map(c=>Math.max(10,Math.floor(size*(c.clientWidth-8)/Math.max(1,c.scrollWidth-8))));
+      cells.forEach((c,i)=>{c.style.fontSize=Math.min(size,sizes[i])+'px';c.style.whiteSpace=''});
+    }
+    passList.scrollTop=follow?(latest<0?0:Math.max(0,rows[latest].offsetTop-h*.43)):old;
+  }
+  new ResizeObserver(()=>layoutStops()).observe(passList);
+
   function renderPassages(t) {
+    currentTable=null;
     const variant=t && tripVariant(t), refs=variant?.[6] || [];
     head.replaceChildren();
+    if(!refs.length)passList.style.removeProperty('--cols');
     if (!t) {
       head.textContent='Durak geçişleri';
       passList.replaceChildren(make('p','Sefer seçildiğinde kalkış ve durak geçiş saatleri burada görünür.','log-empty'));
@@ -3188,7 +3364,7 @@ function observed(code,bus,dir,gps,old){
       return;
     }
     const active=liveTrips.has(t.key), departure=tripTime(t.departure);
-    head.append(document.createTextNode((t.route||t.code)+' · '+t.bus+' · Kalkış '+departure+(t.end?' · Varış '+clock.format(t.end):'')),
+    head.append(make('b',(t.route||t.code)+' · '+t.bus+' · Kalkış '+departure+(t.end?' · Varış '+clock.format(t.end):'')),
       make('span',(variant?.[0] || '')+' · '+(variant?.[2] || 'Son durak bilinmiyor')+' · '+logDate.format(Math.abs(t.departure)||t.start)),
       make('span','Son GPS '+logClock.format(t.last)+' · '+Object.keys(t.events).length+' / '+refs.length+' kayıt'+
         (active?' · Takipte':'')+(t.atStart?' · İlk durakta':'')+
@@ -3231,12 +3407,9 @@ function observed(code,bus,dir,gps,old){
       if(i===focus)row.classList.add('focus');
     });
     if(focus!=null)latest=focus;
-    const oldTop=passList.scrollTop;
-    passList.replaceChildren(table);
     if (latest>=0) body.rows[latest].classList.add('latest');
-    if (renderedKey!==t.key || latest!==renderedIndex) {
-      passList.scrollTop=latest<0 ? 0 : Math.max(0,body.rows[latest].offsetTop-table.offsetTop-passList.clientHeight*.43);
-    } else passList.scrollTop=oldTop;
+    currentTable={table,rows:Array.from(body.rows),latest};
+    layoutStops(renderedKey!==t.key || latest!==renderedIndex);
     renderedKey=t.key;
     renderedIndex=latest;
   }
@@ -3488,7 +3661,7 @@ function observed(code,bus,dir,gps,old){
     matches.sort((a,b)=>a[1]-b[1]);
     const distinct=matches.length===1 || (matches.length>1 && matches[0][1]<480 && matches[1][1]-matches[0][1]>220);
     const branch=distinct?matches[0][0][7]:code+'_'+dir+'_BELIRSIZ';
-    out.push({kapino:String(b.kapino),latitude:lat,longitude:lon,gps,route_code:code,route_variant:distinct?branch:null,stop_sequence:seq+1,
+    out.push({kapino:String(b.kapino),latitude:lat,longitude:lon,gps,route_code:code,route_variant:distinct?branch:null,candidates:matches.map(pair=>pair[0][7]),stop_sequence:seq+1,
       last_seen:new Date(gps).toISOString(),source:options.length===1 && distinct?'single':'matched',direction_letter:dir});
   }
   return out;
