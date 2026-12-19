@@ -1222,6 +1222,11 @@ footer a { text-underline-offset: 2px; }
 #journal #logRail #allSources{grid-column:1/-1}
 #branchNotices:empty{display:none}
 #branchNotices .branchCard{padding:9px 0}
+.logSummary{display:flex;align-items:center;justify-content:space-between;gap:4px;background:#edf4ee;padding-right:10px}
+#districtScope{display:flex;gap:4px;flex:none}
+#journal #districtScope button{padding:4px 10px;font-size:12px;border-radius:6px;line-height:1.35}
+#journal #districtScope [aria-pressed=true]{background:#16584e;color:white;border-color:#16584e}
+@media(max-width:970px){.logSummary{flex-wrap:wrap;padding:3px 0}#districtScope{padding:0 8px 2px;margin-left:auto}}
   </style>
 </head>
 <body>
@@ -1329,7 +1334,13 @@ footer a { text-underline-offset: 2px; }
         <button id="exportLog" type="button" title="Açık sayfadaki seferlerin tüm duraklarını indir">CSV indir</button>
         <button id="closeLog" aria-label="Kayıtları kapat" type="button" autofocus>×</button>
       </div>
-      <div id="logStats"></div>
+      <div class="logSummary">
+        <div id="logStats"></div>
+        <div id="districtScope" role="group" aria-label="Hat kapsamı">
+          <button type="button" id="districtTrips" aria-pressed="true" title="59 ana hat ve 40 depar">Esenyurt · 59 hat</button>
+          <button type="button" id="cityTrips" aria-pressed="false">Tüm hatlar</button>
+        </div>
+      </div>
       <div class="journal-body">
         <div class="journeys">
           <div class="journal-caption"><span id="logCount">Seferler</span></div>
@@ -1341,7 +1352,7 @@ footer a { text-underline-offset: 2px; }
         </section>
         <aside id="logRail" aria-label="Sefer seçenekleri">
       <div class="view-bar">
-        <h3>Veri kaynağı</h3><button id="allSources" aria-pressed="true">Tümü · 30 dk</button><button id="cloudTrips" aria-pressed="false">GitHub arşivi</button>
+        <h3>Veri kaynağı</h3><button id="allSources" aria-pressed="true">Bulut + cihaz · 30 dk</button><button id="cloudTrips" aria-pressed="false">GitHub arşivi</button>
         <button id="workerSetup">Sunucu ayarı</button>
         <button id="deviceTrips" aria-pressed="false">Bu cihaz</button>
         <button id="driveOpen" aria-pressed="false" title="Drive klasöründen veya indirilenlerden günlük JSON seç">Drive dosyası aç</button>
@@ -3008,9 +3019,14 @@ function unusualLegs(t){
     badge.title='Haritadaki takip edilen araç sayısı';
     if(journal.open && !document.hidden && Date.now()-lastRead>=9000)renderBook();
   }
+  const districtBranches=new Set(["142-1","142-2","142A-1","142B-1","142ES-1","142ES-2","142F-1","145-1","145-2","146-1","146-2","146F-1","146T-1","147-1","147-2","303A-1","303A-2","401-1","401-3","401T-1","401T-5","429A-1","429A-2","429A-3","458-1","458-2","76G-1","76G-2","76TM-1","BM4-1","BM7-1","ES1-1","ES1-2","ES1-3","ES4-1","HS2-1","HT29-1","HT29-2","HT29-3","MK15-1"]);
+  let districtOnly=true;
+  function inDistrict(code){
+    return esenyurt.has(code)||districtBranches.has(code);
+  }
   let departureOrder="desc";
   function openBook(t){
-    combined=!t;cloud=!t;driveData=null;
+    combined=!t;cloud=!t;driveData=null;districtOnly=!t;
     branchChoice.clear();fivePanel("");
     resetLog();
     if(t){
@@ -3022,6 +3038,7 @@ function unusualLegs(t){
     renderBook();
   }
   function resetLog(){
+    clearTimeout(filterTimer);
     page=0;focusId=chosenKey=renderedKey='';tripList.scrollTop=0;
     departureOrder='desc';sort.value='last';dayFilter.value=lineFilter.value=busFilter.value='';
   }
@@ -3416,7 +3433,7 @@ function observed(code,bus,dir,gps,old){
 
   function localRecords(p,source){
     const codes=p.lines.split(','),k=categories[p.sort];
-    const records=source.filter(t=>hasPassage(t)&&(!p.lines||codes.includes(t.code)||codes.includes(branchLabels[t.branch]||t.route)) &&
+    const records=source.filter(t=>hasPassage(t)&&(!districtOnly||inDistrict(branchLabels[t.branch]||t.route||t.code))&&(!p.lines||codes.includes(t.code)||codes.includes(branchLabels[t.branch]||t.route)) &&
       (!p.day || p.day===pageDay(Math.abs(t.departure)||t.start)) && compact(t.bus).includes(compact(p.bus)) && (['alerts','early','late','interval'].includes(p.sort)?score(t):(!k||(['slow','wait','delay','gap','offroute'].includes(p.sort)?t.stats?.[k]>=300000:t.stats?.[k]!=null))));
     const sign=['fast','short'].includes(p.sort)?1:-1;
     if(p.departure)records.sort((a,b)=>Number(!a.departure)-Number(!b.departure)||
@@ -3428,6 +3445,9 @@ function observed(code,bus,dir,gps,old){
   async function renderBook(){
     const token=++jobs,p=filterParams();
     lastRead=Date.now();
+    get('districtTrips').setAttribute('aria-pressed',String(districtOnly));
+    get('cityTrips').setAttribute('aria-pressed',String(!districtOnly));
+    lineFilter.placeholder=districtOnly?'Esenyurt hatları ve deparları':'Tüm hatlar ve deparlar';
     drawFive();
     get('newFirst').setAttribute('aria-pressed',String(departureOrder==='desc'));
     get('oldFirst').setAttribute('aria-pressed',String(departureOrder==='asc'));
@@ -3455,7 +3475,7 @@ function observed(code,bus,dir,gps,old){
     const cloudView=cloud&&!useLocalBackup()&&!driveData;
     const allCount=source.filter(hasPassage).length;
     const scope=combined?' · son 30 dk':cloudView&&workerURL?' · son 30 dk':driveData?' · dosya':cloudView?' · arşiv':' · cihaz';
-    for(const [label,value] of [['Toplam sefer kaydı'+scope,allCount??'—'],['Filtrelenen',total],['Tam sefer',result.complete],['En uzun',duration(result.longest)],['En kısa',duration(result.shortest)]]){
+    for(const [label,value] of [['Toplam sefer kaydı'+scope,allCount??'—'],[districtOnly?'Esenyurt':'Filtrelenen',total],['Tam sefer',result.complete],['En uzun',duration(result.longest)],['En kısa',duration(result.shortest)]]){
       const span=make('span',label+' ');span.append(make('b',String(value)));stats.append(span);
     }
     get('earlier').disabled=page===0;
@@ -3482,7 +3502,7 @@ function observed(code,bus,dir,gps,old){
     const branchNotices=get('branchNotices');
     branchNotices.replaceChildren();
     if(chosen)for(const info of branchState)branchNotices.append(branchCard(info,false));
-    if(!chosen&&(!branchState.length||branchState.some(info=>info.trips)))rows.append(make('p',p.sort==='last'?'Bu seçimde durak geçişi olan sefer bulunamadı.':'Bu ölçüt için yeterli gözlem yok. Başka gün veya hat seçebilirsin.','log-empty'));
+    if(!chosen&&(!branchState.length||branchState.some(info=>info.trips)))rows.append(make('p',p.sort==='last'?(districtOnly?'Esenyurt için bu seçimde durak geçişi olan sefer bulunamadı.':'Bu seçimde durak geçişi olan sefer bulunamadı.'):'Bu ölçüt için yeterli gözlem yok. Başka gün veya hat seçebilirsin.','log-empty'));
     tripList.replaceChildren(rows);tripList.scrollTop=oldTop;
     renderPassages(chosen);
     if(!chosen&&branchState.length){
@@ -3619,14 +3639,25 @@ function observed(code,bus,dir,gps,old){
     page=0;focusId=chosenKey=renderedKey='';tripList.scrollTop=0;renderBook();
   }
   for(const filter of [lineFilter,busFilter])filter.addEventListener('input',()=>{
-    clearTimeout(filterTimer); filterTimer=setTimeout(applyFilters,240);
+    clearTimeout(filterTimer); filterTimer=setTimeout(()=>{
+      if(filter===lineFilter&&filterParams().lines.split(',').some(c=>routeByCode.has(c)&&!inDistrict(c)))districtOnly=false;
+      applyFilters();
+    },240);
   });
   get('newFirst').onclick=()=>{departureOrder='desc';applyFilters()};
   get('oldFirst').onclick=()=>{departureOrder='asc';applyFilters()};
   sort.addEventListener('change',()=>{departureOrder=categories[sort.value]?'':'desc'});
   for(const filter of [sort,dayFilter,exact])filter.addEventListener('change',applyFilters);
-  get('useLines').onclick=()=>{lineFilter.value=[...selected.keys()].join(', ');applyFilters()};
-  get('clearLog').onclick=()=>{resetLog();renderBook()};
+  function chooseDistrict(only){
+    clearTimeout(filterTimer);
+    districtOnly=only;
+    lineFilter.value='';
+    applyFilters();
+  }
+  get('districtTrips').onclick=()=>chooseDistrict(true);
+  get('cityTrips').onclick=()=>chooseDistrict(false);
+  get('useLines').onclick=()=>{districtOnly=false;lineFilter.value=[...selected.keys()].join(', ');applyFilters()};
+  get('clearLog').onclick=()=>{resetLog();districtOnly=true;dayFilter.value='today';renderBook()};
   get('allTrips').onclick=()=>{departureOrder||='desc';sort.value='last';applyFilters()};
   get('exceptionTrips').onclick=()=>{if(sort.value==='last')sort.value='alerts';applyFilters();sort.focus()};
   for(const [id,n] of [['earlier',-1],['later',1]])get(id).onclick=()=>{
