@@ -1219,6 +1219,9 @@ footer a { text-underline-offset: 2px; }
 #passList .branchCard{background:white;border:1px solid var(--border);border-radius:8px;margin-bottom:10px;font-size:15px;padding:15px}
 #passList .branchCard small{display:block;font-size:13px;color:#48655d;font-weight:500;line-height:1.5}
 @media(max-width:820px){#journeyList .branchCard{min-width:240px;overflow:auto}}
+#journal #logRail #allSources{grid-column:1/-1}
+#branchNotices:empty{display:none}
+#branchNotices .branchCard{padding:9px 0}
   </style>
 </head>
 <body>
@@ -1338,7 +1341,7 @@ footer a { text-underline-offset: 2px; }
         </section>
         <aside id="logRail" aria-label="Sefer seçenekleri">
       <div class="view-bar">
-        <h3>Veri kaynağı</h3><button id="cloudTrips" aria-pressed="true">GitHub arşivi</button>
+        <h3>Veri kaynağı</h3><button id="allSources" aria-pressed="true">Tümü · 30 dk</button><button id="cloudTrips" aria-pressed="false">GitHub arşivi</button>
         <button id="workerSetup">Sunucu ayarı</button>
         <button id="deviceTrips" aria-pressed="false">Bu cihaz</button>
         <button id="driveOpen" aria-pressed="false" title="Drive klasöründen veya indirilenlerden günlük JSON seç">Drive dosyası aç</button>
@@ -1373,18 +1376,18 @@ footer a { text-underline-offset: 2px; }
       </div>
       <section hidden id="fiveBoard" aria-label="Planlı kalkışlar"></section>
       <div class="journal-tools">
-        <h3>Filtreler</h3><label>Hatlar · virgülle ayır<input id="logLine" type="search" placeholder="Tümü veya 142, 146-1" autocomplete="off"></label>
+        <h3>Filtreler</h3><label>Hatlar · virgülle ayır<input id="logLine" type="search" placeholder="Tüm hatlar ve deparlar" autocomplete="off"></label>
         <label>Araç<input type="search" id="logBus" placeholder="Araç no"></label>
         <label>Dönem<select id="logDay"><option value="">Tüm zamanlar</option><option value="today">Bugün</option><option value="yesterday">Dün</option><option value="pick">Gün seç</option></select></label>
         <label id="dayBox" hidden>Tarih<input type="date" id="exactDay"></label>
         <button type="button" id="useLines">Haritadaki hatlar</button>
         <button type="button" id="clearLog">Sıfırla</button>
       </div>
-<div class="pagePair"><button type="button" id="earlier">Önceki</button><button type="button" id="later">Sonraki</button></div>
+<div id="branchNotices"></div><div class="pagePair"><button type="button" id="earlier">Önceki</button><button type="button" id="later">Sonraki</button></div>
       <details class="journal-help"><summary>GPS saatleri ve hesaplama yöntemi</summary>
         <p>Ardışık iki durak arasında 5 dakika ve üzeri uyarı üretir. GPS boşluğu varsa neden belirlenemez. İlk duraktan ayrılış, dosyadaki aynı güzergâh ve gün tipinin en yakın tarifesiyle karşılaştırılır. 5–10 dakika fark uyarı, 10 dakikanın üzeri belirgin sapma sayılır. Araç ile planlı sefer eşleşmesi kesin değildir.</p><p>İstanbul saati kullanılır. Gün, ilk gözlem tarihinde başlar. GPS durak yakınındaki konum saatidir. ≈ tahmin, — eksik kayıttır. Tam sefer için kalkış ve varış gözlemi, en az %80 durak kaydı ve en fazla 150 saniyelik veri aralığı gerekir.</p>
         <p>Uç değerler filtrelenmiş gruptaki sıralamayı gösterir. İki tahmine dayanan, 5 saniyeden kısa veya 60 dakikadan uzun aralıklar ile fiziksel olarak tutarsız hızlar elenir. Bekleme, rota dışı süre ve GPS kesintisi uyarısı 5 dakikadan başlar. Trafik yorumu aynı güzergâhta aynı durak çiftinden 15 dakika önce veya sonra geçen en az iki başka otobüsün GPS sürelerine dayanır. Doğrudan yol ölçümü değildir. Trafik veya seyrek sorgulama da bu sonuçlara yol açabilir.</p>
-        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Seçili hatlar yaklaşık 10 saniyede bir sorgulanır. Bu cihazda canlı takip açıkken her dakika 142A, 142, 142B, 146 ve sıradaki 6 hat kontrol edilir. Tarayıcı arka planda taramayı yavaşlatabilir. GitHub arşivi önceki kayıtları gösterir. Sunucu ayarından bağlanan Cloudflare son 30 dakikayı gösterir. Cloudflare her dakika 142A, 142, 142B ve 146 ile sıradaki 137 hattı sorgular. Tüm hatlar için hedef süre 6 dakikadır. Deparlar ana hattın yanıtından ayrılır. Eksik GPS verisi seferin yapılmadığını göstermez. Cloudflare son 24 saati saklar. GitHub yedeği en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
+        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Seçili hatlar yaklaşık 10 saniyede bir sorgulanır. Canlı takip açıkken görünür sekmede önce Esenyurt’ta durağı olan 59 ana hat, ardından sıradaki 6 hat sorgulanır. Tümü görünümü son 30 dakikada güncellenen bulut ve cihaz seferlerini birlikte gösterir. Durak geçişi olmayan kayıtlar listelenmez. Tarayıcı arka planda taramayı yavaşlatabilir. GitHub arşivi önceki kayıtları gösterir. Sunucu ayarından bağlanan Cloudflare son 30 dakikayı gösterir. Cloudflare her dakika 59 Esenyurt hattı ve 82 diğer hattı hedefler. Tam tur hedefi 10 dakikadır. Yedek taramada kapsam daha düşüktür. Deparlar ana hattın yanıtından ayrılır. Eksik GPS verisi seferin yapılmadığını göstermez. Cloudflare son 24 saati saklar. GitHub yedeği en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
       </details>
         </aside>
       </div>
@@ -3007,15 +3010,14 @@ function unusualLegs(t){
   }
   let departureOrder="desc";
   function openBook(t){
-    if(t){cloud=false;driveData=null;}
+    combined=!t;cloud=!t;driveData=null;
     branchChoice.clear();fivePanel("");
     resetLog();
     if(t){
       lineFilter.value=t.code;busFilter.value=t.bus;chosenKey=t.key;
       if(hosted && t.key)focusId=t.key;
     }
-    else {dayFilter.value='today';lineFilter.value='142A, 146-1'}
-    if(!t && [...selected.values()].some(l=>l.base))lineFilter.value=[...selected.keys()].join(', ');
+    else dayFilter.value='today';
     if(!journal.open)journal.showModal();
     renderBook();
   }
@@ -3029,6 +3031,7 @@ function unusualLegs(t){
     const lines=lineFilter.value.trim().toUpperCase().split(/[,\s;]+/).filter(Boolean).slice(0,25);
     return {lines:lines.join(','),day:date,bus:busFilter.value,sort:sort.value,departure:departureOrder,page,id:focusId};
   }
+  let combined=true;
   let cloud=true, snapshot=null, reading=false, attempt=0, readError=false;
   let workerURL='https://iett.sezertrk.workers.dev';
   const validWorker=u=>/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(u);
@@ -3101,7 +3104,7 @@ function observed(code,bus,dir,gps,old){
         ['Drive · durum',state?(Date.now()-dt>180000?'Gecikmiş · ':'')+state:'Doğrulanamadı'],
         ['Drive · yeni GPS',d?.fixes],
         ['Son tur',t?logDate.format(t)+' '+logClock.format(t):'Bekleniyor'],['Durum',x.durum],
-        ['Yanıt veren hat',(x.yanit??0)+' / '+(x.hedef??141)],['Son 6 dk · farklı hat',(x.son6DakikaHat??0)+' / 811'],
+        ['Yanıt veren hat',(x.yanit??0)+' / '+(x.hedef??141)],['Esenyurt · cihaz',districtAt?districtChecked+' / '+priorityCodes.length+' · '+logClock.format(districtAt):'—'],['Esenyurt · bulut',x.esenyurtYanit==null?'—':x.esenyurtYanit+' / '+x.esenyurtHat],['Son 6 dk · farklı hat',(x.son6DakikaHat??0)+' / 811'],
         ['Son 10 dk · farklı hat',(x.son10DakikaHat??0)+' / 811'],['Güncel GPS',x.taramaAnindaGuncelGPS],['Eski GPS',x.eskiVeyaGecersizGPS],
         ['Hatalı sorgu',x.hata],['Grup süresi',x.sureSn==null?'—':x.sureSn+' sn'],['Yeniden deneme',x.tekrar],
         ['Zamanlanmış görev',m.scans],['Dış sorgu',m.outbound]]);
@@ -3240,12 +3243,14 @@ function observed(code,bus,dir,gps,old){
       sourceChoice(false,{name:file.name,rows:obj.rows});
     }catch{get('logStatus').textContent='Dosya açılamadı. İETT arşivinden günlük JSON seçin.'}
   };
-  function sourceChoice(useCloud,drive=null){
+  function sourceChoice(useCloud,drive=null,all=false){
+    combined=all;
     driveData=drive;
     cloud=useCloud;page=0;chosenKey=focusId=renderedKey=renderedList='';
     if(readError)attempt=0;
     renderBook();
   }
+  get('allSources').onclick=()=>sourceChoice(true,null,true);
   get('cloudTrips').onclick=()=>sourceChoice(true);
   get('deviceTrips').onclick=()=>sourceChoice(false);
   function useLocalBackup(){return cloud && !driveData && (snapshot?.fallback||readError||snapshot?.checked.length===0||snapshot?.rows.length===0)}
@@ -3315,7 +3320,38 @@ function observed(code,bus,dir,gps,old){
     return {...t,route:t.code,branch:t.code+'_'+t.branch.split('_').at(-2)+'_BELIRSIZ',
       source:'uncertain',events:{},stats:{},departure:null,end:null,offDay:true};
   }
+  const stopCounts=new Map();
+  function hasPassage(t){
+    if(!t.events||!Object.keys(t.events).length||!routeByCode.has(t.code))return false;
+    if(!stopCounts.has(t.code)){
+      const variants=read('line-'+routeByCode.get(t.code).index);
+      stopCounts.set(t.code,new Map(variants.map(v=>[v[7],v[6].length])));
+    }
+    const count=stopCounts.get(t.code).get(t.branch);
+    return count>0&&Object.entries(t.events).some(([i,value])=>String(+i)===i&&Number.isInteger(+i)&&+i>=0&&+i<count&&Number.isFinite(value)&&value!==0);
+  }
   function activeRows(){
+    if(combined){
+      const cutoff=Date.now()-1800000;
+      const records=(snapshot&&!snapshot.fallback?snapshot.rows:[]).filter(t=>t.last>=cutoff);
+      const byVehicle=new Map();
+      const key=t=>t.code+'/'+t.bus.replace(/[\s-]/g,'').toUpperCase();
+      records.forEach((t,i)=>{const k=key(t);if(!byVehicle.has(k))byVehicle.set(k,[]);byVehicle.get(k).push(i)});
+      for(const raw of book.values()){
+        if(raw.last<cutoff)continue;
+        const t=displayRecord(raw);
+        if(!hasPassage(t))continue;
+        const indexes=byVehicle.get(key(t))||[];
+        const i=indexes.find(i=>{
+          const other=records[i];
+          return (t.branch===other.branch||other.source==='uncertain')&&t.start<=other.last+90000&&other.start<=t.last+90000;
+        });
+        const device={...t,device:true};
+        if(i==null)records.push(device);
+        else if(!hasPassage(records[i])||Object.keys(t.events).length>Object.keys(records[i].events).length)records[i]=device;
+      }
+      return records;
+    }
     if(driveData)return driveData.rows.map(displayRecord);
     if(cloud&&!useLocalBackup())return snapshot?.rows||[];
     return Array.from(book.values(),displayRecord);
@@ -3332,7 +3368,7 @@ function observed(code,bus,dir,gps,old){
       if(!driveData)loadBranchPlan(route);
       const plan=branchSchedule(route,p.day);
       const matches=source.filter(t=>t.code===base&&(!p.day||pageDay(Math.abs(t.departure)||t.start)===p.day));
-      const trips=matches.filter(t=>(branchLabels[t.branch]||t.route)===code);
+      const trips=matches.filter(t=>(branchLabels[t.branch]||t.route)===code&&hasPassage(t));
       const unclear=new Set(matches.filter(t=>t.source==='uncertain'&&!t.aliasHint).map(t=>t.bus)).size;
       const checks=[...scanCache.values()].filter(s=>Array.isArray(s.rows[base])&&(!p.day||pageDay(s.minute*60000)===p.day)).sort((a,b)=>b.minute-a.minute);
       const last=checks[0];
@@ -3344,6 +3380,7 @@ function observed(code,bus,dir,gps,old){
       else if(activeCloud&&last&&Date.now()-last.minute*60000>180000)lines.push('Ana hattın taraması gecikti.');
       else if(activeCloud&&last&&!last.rows[base].length)lines.push('Ana hat son sorguda araç bildirmedi.');
       else if(activeCloud&&last&&matches.length===0)lines.push('Geçerli GPS alınamadı.');
+      else if(matches.some(t=>(branchLabels[t.branch]||t.route)===code))lines.push('GPS var, henüz durak geçişi yok.');
       else if(unclear)lines.push(base+' hattında '+unclear+' aracın deparı belirsiz.');
       else if(matches.length)lines.push('Ana hatta GPS var. Bu deparla eşleşme yok.');
       else if(cloud&&useLocalBackup())lines.push('Bulut taraması doğrulanamadı. Cihazda eşleşme yok.');
@@ -3379,7 +3416,7 @@ function observed(code,bus,dir,gps,old){
 
   function localRecords(p,source){
     const codes=p.lines.split(','),k=categories[p.sort];
-    const records=source.filter(t=>(!p.lines||codes.includes(t.code)||codes.includes(branchLabels[t.branch]||t.route)) &&
+    const records=source.filter(t=>hasPassage(t)&&(!p.lines||codes.includes(t.code)||codes.includes(branchLabels[t.branch]||t.route)) &&
       (!p.day || p.day===pageDay(Math.abs(t.departure)||t.start)) && compact(t.bus).includes(compact(p.bus)) && (['alerts','early','late','interval'].includes(p.sort)?score(t):(!k||(['slow','wait','delay','gap','offroute'].includes(p.sort)?t.stats?.[k]>=300000:t.stats?.[k]!=null))));
     const sign=['fast','short'].includes(p.sort)?1:-1;
     if(p.departure)records.sort((a,b)=>Number(!a.departure)-Number(!b.departure)||
@@ -3405,18 +3442,19 @@ function observed(code,bus,dir,gps,old){
     shownTrips=result.rows;
     const total=result.total;
     get('cloudTrips').textContent=workerURL?'Cloudflare · 30 dk':'GitHub arşivi';
-    get('cloudTrips').setAttribute('aria-pressed',String(cloud));
+    get('allSources').setAttribute('aria-pressed',String(combined));
+    get('cloudTrips').setAttribute('aria-pressed',String(cloud&&!combined));
     get('deviceTrips').setAttribute('aria-pressed',String(!cloud&&!driveData));get('driveOpen').setAttribute('aria-pressed',String(!!driveData));
     if(cloud)refreshArchive();
     const status=driveData?'Dosya · '+driveData.name+' · '+driveData.rows.length+' kayıt · Yenilemek için tekrar açın':cloud?(snapshot?.fallback?'Cloudflare verisi bekleniyor · GitHub yedeği · ':'')+(readError?'Arşiv yenilenemedi · ':'')+(snapshot?
-      (snapshot.checked.length?'Son tarama ':'Kaynaklara ulaşılamadı · Son deneme ')+logDate.format(snapshot.time)+' '+logClock.format(snapshot.time)+' · '+snapshot.checked.length+'/'+(snapshot.total||28)+' hat yanıt verdi · '+(snapshot.started?Math.round((snapshot.time-snapshot.started)/1000)+' sn · ':'')+snapshot.fixes+' yeni GPS · '+snapshot.rows.length+' kayıt'+(Date.now()-snapshot.time>(workerURL?180000:1200000)?' · Tarama gecikti':''):
+      (snapshot.checked.length?'Son tarama ':'Kaynaklara ulaşılamadı · Son deneme ')+logDate.format(snapshot.time)+' '+logClock.format(snapshot.time)+' · '+snapshot.checked.length+'/'+(snapshot.total||28)+' hat yanıt verdi · '+(snapshot.started?Math.round((snapshot.time-snapshot.started)/1000)+' sn · ':'')+snapshot.fixes+' yeni GPS · '+snapshot.rows.filter(hasPassage).length+' bulut seferi'+(Date.now()-snapshot.time>(workerURL?180000:1200000)?' · Tarama gecikti':''):
       reading?'Arşiv yükleniyor…':'Bu cihaz sekmesinde yerel kayıtları görebilirsiniz.'):(storageOK?'Bu tarayıcıdaki kayıtlar · 7 gün':'Geçici kayıtlar · Depolama kapalı');
     get('logStatus').textContent=useLocalBackup()?'Cloudflare taraması kesildi. Bu cihazdaki kayıtlar gösteriliyor. Sonraki kontrolde tekrar denenecek.':status+(!cloud&&!driveData&&liveEnabled?minuteNote:'');
     const stats=get('logStats');
     stats.replaceChildren();
     const cloudView=cloud&&!useLocalBackup()&&!driveData;
-    const allCount=driveData?driveData.rows.length:cloudView?snapshot?.rows.length:book.size;
-    const scope=cloudView&&workerURL?' · son 30 dk':driveData?' · dosya':cloudView?' · arşiv':' · cihaz';
+    const allCount=source.filter(hasPassage).length;
+    const scope=combined?' · son 30 dk':cloudView&&workerURL?' · son 30 dk':driveData?' · dosya':cloudView?' · arşiv':' · cihaz';
     for(const [label,value] of [['Toplam sefer kaydı'+scope,allCount??'—'],['Filtrelenen',total],['Tam sefer',result.complete],['En uzun',duration(result.longest)],['En kısa',duration(result.shortest)]]){
       const span=make('span',label+' ');span.append(make('b',String(value)));stats.append(span);
     }
@@ -3435,26 +3473,23 @@ function observed(code,bus,dir,gps,old){
       b.setAttribute('aria-pressed',String(t===chosen));
       b.style.setProperty('--side',directions[v?variantSide(v):'unknown'].color);
       b.append(make('strong',v?.[0]||(t.aliasHint?'Rota belirsiz':t.source==='uncertain'?'Depar belirsiz':'—')),document.createTextNode((t.route||t.code)+' · '+t.bus),
-        make('span',logDate.format(Math.abs(t.departure)||t.start)+' · Kalkış '+tripTime(t.departure)));
+        make('span',logDate.format(Math.abs(t.departure)||t.start)+' · Kalkış '+tripTime(t.departure)+(t.device?' · Cihaz':'')));
       const label=score(t);
       if(label)b.append(make('em',label));
       rows.append(b);
     }
     const branchState=branchInfo(p,source);
-    if(chosen)for(const info of branchState.slice().reverse())rows.prepend(branchCard(info,false));
-    if(!chosen&&(!branchState.length||branchState.some(info=>info.trips)))rows.append(make('p',p.sort==='last'?'Bu filtreyle eşleşen kayıt yok.':'Bu ölçüt için yeterli gözlem yok. Başka gün veya hat seçebilirsin.','log-empty'));
+    const branchNotices=get('branchNotices');
+    branchNotices.replaceChildren();
+    if(chosen)for(const info of branchState)branchNotices.append(branchCard(info,false));
+    if(!chosen&&(!branchState.length||branchState.some(info=>info.trips)))rows.append(make('p',p.sort==='last'?'Bu seçimde durak geçişi olan sefer bulunamadı.':'Bu ölçüt için yeterli gözlem yok. Başka gün veya hat seçebilirsin.','log-empty'));
     tripList.replaceChildren(rows);tripList.scrollTop=oldTop;
     renderPassages(chosen);
     if(!chosen&&branchState.length){
       head.textContent='Depar ve tarama durumu';
       passList.replaceChildren(...branchState.map(info=>branchCard(info,true)));
       if(!branchState.some(info=>info.trips)){
-        get('logCount').textContent='Seçili deparlar';
-        for(const info of branchState){
-          const row=make('div','','branchCaption');
-          row.append(make('b',info.code),make('small','Ana hat '+info.base));
-          tripList.append(row);
-        }
+        get('logCount').textContent='0 sefer';
       }
     }
   }
@@ -3903,7 +3938,9 @@ async function loadVehicles(line) {
     if (streetsEnabled) setStreets(true);
   });
   setInterval(refreshVehicles, pollInterval);
-  const priorityCodes=['142A','142','142B','146'];
+  const priorityCodes=["142A","146","142","142B","HT29","ES1","142ES","ES4","429A","ES2","144A","ES3","76D","142E","147","146F","142T","HS2","144","HT18","418","144H","144M","146A","34G","34C","34BZ","34B","142F","MK15","MR51","E-59","144B","142K","HT48","76G","76BA","401","303A","145M","144K","E-58","E-57","76TM","76","448","401T","400A","145T","BM6","BM5","458","BM7","146T","145","BM8","BM4","HT19","76GM"];
+  const esenyurt=new Set(priorityCodes);
+  let districtChecked=0,districtAt=0;
   const rotatingCodes=routes.filter(r=>!r.base&&!priorityCodes.includes(r.code)).map(r=>r.code);
   let minuteBusy=false,minuteNote='';
   async function minuteScan(){
@@ -3916,36 +3953,49 @@ async function loadVehicles(line) {
       if(!filter.day||filter.day===pageDay(Date.now())){
         const targets=new Set(filter.lines.split(',').map(c=>routeByCode.get(c)?.base).filter(Boolean));
         for(const base of [...targets].slice(0,5)){
+          if(esenyurt.has(base))continue;
           const last=[...scanCache.values()].some(s=>s.minute>=Math.floor(Date.now()/60000)-2&&Array.isArray(s.rows[base]));
           if(!last&&!directChecks.get(base)?.pending&&Date.now()-(directChecks.get(base)?.at||0)>45000){
-            await checkParent(base);
-            const i=codes.indexOf(base);
-            if(i>=0)codes.splice(i,1);
+            if(!codes.includes(base))codes.push(base);
           }
         }
       }
     }
-    let checked=0;
+    let checked=0,blocked=false;
+    const started=Date.now();
+    districtChecked=0;districtAt=started;
     try{
       async function scan(code){
         const existing=selected.get(code);
-        if(existing && !existing.failed && Date.now()-existing.checkedAt<20000){checked++;return}
-        const rows=await fetchRouteData(code,'buses',new AbortController());
+        if(existing && !existing.failed && !existing.request && Date.now()-existing.checkedAt<20000){checked++;if(esenyurt.has(code))districtChecked++;return}
+        let rows;
+        try{rows=await fetchRouteData(code,'buses',new AbortController())}
+        catch(e){if(/401|403|429/.test(e.message))blocked=true;return}
         if(!liveEnabled)return;
         const line=makeSelection(routeByCode.get(code));
-        for(const r of matchBackup(code,rows)){
+        for(const r of matchBackup(code,rows,Date.now(),line)){
           const v=line.variants.find(x=>x[7]===r.route_variant);
           trackBus(line,v,r,r.latitude,r.longitude,r.gps);
         }
-        checked++;
+        checked++;if(esenyurt.has(code))districtChecked++;
       }
-      for(let i=0;i<codes.length && liveEnabled;i+=3)await Promise.allSettled(codes.slice(i,i+3).map(scan));
+      for(let i=0;i<codes.length&&liveEnabled&&navigator.onLine&&!blocked;i+=3){
+        // Space requests across the minute and avoid duplicate tabs racing the provider.
+        const delay=started+Math.floor(i/3)*2350-Date.now();
+        if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay));
+        if(!liveEnabled||Date.now()-started>57000)break;
+        await Promise.allSettled(codes.slice(i,i+3).map(scan));
+      }
       minuteNote=' · Dakikalık tarama '+logClock.format(Date.now())+' · '+checked+'/'+codes.length+' hat yanıt verdi';
       updateBookStatus();
     }finally{minuteBusy=false}
   }
-  setInterval(minuteScan,60000);
-  setTimeout(minuteScan,4000);
+  function startSweep(){
+    if(document.hidden)return;
+    if(navigator.locks)navigator.locks.request('iett-region',{ifAvailable:true},lock=>lock&&minuteScan());
+    else minuteScan();
+  }
+  setTimeout(()=>{startSweep();setInterval(startSweep,60000)},1500);
 
 
   function scheduleRowTime(value) {

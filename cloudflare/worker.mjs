@@ -1,11 +1,13 @@
 import lines from './lines.json' with {type:'json'};
-const fixed=['142A','142','142B','146'];
+// Parent routes with at least one Esenyurt stop in İBB GetDurak_json (2026-12-19).
+export const fixed=["142A","146","142","142B","HT29","ES1","142ES","ES4","429A","ES2","144A","ES3","76D","142E","147","146F","142T","HS2","144","HT18","418","144H","144M","146A","34G","34C","34BZ","34B","142F","MK15","MR51","E-59","144B","142K","HT48","76G","76BA","401","303A","145M","144K","E-58","E-57","76TM","76","448","401T","400A","145T","BM6","BM5","458","BM7","146T","145","BM8","BM4","HT19","76GM"];
 const rest=lines.filter(c=>!fixed.includes(c));
-const rotating=137;
+const rotating=141-fixed.length;
 export function plan(minute){
-  // Each partition covers 45 successive codes. Six turns span 810 slots.
-  const slice=(start,n)=>Array.from({length:n},(_,i)=>rest[(minute*45+start+i)%rest.length]);
-  return [fixed[0],fixed[3],...slice(0,45),fixed[1],...slice(270,46),fixed[2],...slice(540,46)];
+  const other=Array.from({length:rotating},(_,i)=>rest[(minute*rotating+i)%rest.length]);
+  // Each parallel group starts with the district, even if the provider cuts a scan short.
+  return [[...fixed.slice(0,2),...fixed.slice(4,22)], [fixed[2],...fixed.slice(22,41)], [fixed[3],...fixed.slice(41)]]
+    .flatMap(group=>group.concat(other.splice(0,47-group.length)));
 }
 export function partition(cron){
   if(cron==='* * * * *')return 0;
@@ -120,7 +122,7 @@ async function rescue(request,db){
     rows[c].every(r=>Array.isArray(r)&&(source==='ibb'?r.length===6&&String(r[1]).startsWith(c+'_'):
       r.length===8&&r[1]===null&&['D','G'].includes(r[7])))))
     return new Response(null,{status:400});
-  const payload=JSON.stringify({minute,source,backup:true,target:message.target===8?8:9,rows,errors:{},retries:0,progress:false});
+  const payload=JSON.stringify({minute,source,backup:true,target:[8,9,10].includes(message.target)?message.target:9,rows,errors:{},retries:0,progress:false});
   const stmts=[db.prepare(schema)];
   if(keys.length)stmts.push(db.prepare(`INSERT INTO scans VALUES (?,?)
     ON CONFLICT(minute) DO UPDATE SET payload=excluded.payload
@@ -164,7 +166,7 @@ export default {
       const coverage=coverageResult.results[0];
       count([drive,latest,usage,coverageResult]);
       const stats={drive:drive.results[0]||null,today:usage.results[0]||null,bytes:usage.meta?.size_after,groups:x.usage||{},mask:x.mask,errors:Object.values(x.errors).slice(0,3)};
-      return Response.json({stats,son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:x.backup?null:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.backup?'Yedek tarama':x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)},{headers});
+      return Response.json({stats,esenyurtYanit:fixed.filter(c=>Object.hasOwn(x.rows,c)).length,esenyurtHat:fixed.length,son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:x.backup?null:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.backup?'Yedek tarama':x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)},{headers});
     }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);
     if(!Number.isSafeInteger(after))return new Response('Invalid minute',{status:400});

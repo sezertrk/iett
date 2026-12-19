@@ -1,15 +1,27 @@
 import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
-import app,{scan,plan,stampWithZone,partition} from './worker.mjs';
+import app,{scan,plan,stampWithZone,partition,fixed} from './worker.mjs';
 const conn=new DatabaseSync(':memory:');
 const DB={prepare(q){return {args:[],bind(...a){this.args=a;return this},run(){return conn.prepare(q).run(...this.args)},first(){return conn.prepare(q).get(...this.args)},all(){return {results:conn.prepare(q).all(...this.args)}}}},batch(stmts){return stmts.map(s=>s.all())}};
 const get=async path=>(await app.fetch(new Request('https://example.org/'+path),{DB})).json();
-for(let m=0;m<807;m++){
+assert.equal(fixed.length,59);
+assert.ok(fixed.includes('ES1')&&fixed.includes('142ES')&&fixed.includes('HT29'));
+const html=(await import('node:fs')).readFileSync(new URL('../index.html',import.meta.url),'utf8');
+assert.deepEqual(JSON.parse(html.match(/const priorityCodes=(\[.*?\]);/)[1]),fixed);
+for(let m=0;m<752;m++){
   const group=plan(m);
 
   assert.equal(new Set(group).size,141);
   assert.deepEqual([group[0],group[47],group[94],group[1]],['142A','142','142B','146']);
-  assert.equal(new Set(Array.from({length:6},(_,i)=>plan(m+i)).flat()).size,811);
+  for(const i of [0,47,94]){
+    let outside=false;
+    for(const code of group.slice(i,i+47)){
+      if(!fixed.includes(code))outside=true;
+      else assert(!outside);
+    }
+  }
+  assert(fixed.every(code=>group.includes(code)));
+  assert.equal(new Set(Array.from({length:10},(_,i)=>plan(m+i)).flat()).size,811);
 }
 const m=Math.floor(Date.now()/60000);
 let count=0;
@@ -23,7 +35,8 @@ await scan(DB,m,2);
 const data=await get('status');
 assert.equal(data.yanit,141);
 assert.equal(data.tekrar,1);
-assert.equal(data.turDakika,6);
+assert.equal(data.turDakika,10);
+assert.equal(data.esenyurtYanit,59);
 assert.equal((await get('scans?after='+(m-1))).length,1);
 globalThis.fetch=async()=>new Response('',{status:429});
 await scan(DB,m+1,0);await scan(DB,m+1,1);await scan(DB,m+1,2);
@@ -35,8 +48,8 @@ assert.equal(Date.parse(stampWithZone('2026-12-16 05:59:54')),Date.parse('2026-1
 for(const cron of ['*/2 * * * *','1-59/2 * * * *'])assert.equal(partition(cron),1);
 for(const cron of ['0-29 * * * *','30-59 * * * *'])assert.equal(partition(cron),2);
 globalThis.fetch=async()=>Response.json([]);
-for(let i=2;i<8;i++)for(const g of [2,0,1])await scan(DB,m+i,g);
-assert.equal((await get('status')).son6DakikaHat,811);
+for(let i=2;i<12;i++)for(const g of [2,0,1])await scan(DB,m+i,g);
+assert.equal((await get('status')).son10DakikaHat,811);
 
 // Exercise the real signature check against a disposable test key.
 const {generateKeyPairSync,sign}=await import('node:crypto');
