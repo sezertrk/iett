@@ -37,3 +37,32 @@ for(const cron of ['0-29 * * * *','30-59 * * * *'])assert.equal(partition(cron),
 globalThis.fetch=async()=>Response.json([]);
 for(let i=2;i<8;i++)for(const g of [2,0,1])await scan(DB,m+i,g);
 assert.equal((await get('status')).son6DakikaHat,811);
+
+// Exercise the real signature check against a disposable test key.
+const {generateKeyPairSync,sign}=await import('node:crypto');
+const {readFileSync}=await import('node:fs');
+const pair=generateKeyPairSync('rsa',{modulusLength:2048});
+const pub=pair.publicKey.export({type:'spki',format:'der'}).toString('base64');
+const source=readFileSync(new URL('./worker.mjs',import.meta.url),'utf8')
+ .replace(/^import lines .*$/m,'const lines='+JSON.stringify(['142A'])+';')
+ .replace(/decode\('MIIB[^']+'\)/,"decode('"+pub+"')");
+const {default:testApp}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const store=new DatabaseSync(':memory:');
+const testDB={prepare(sql){return {sql,args:[],all(){return testDB.batch([this])[0]},bind(...args){this.args=args;return this}}},batch(statements){return statements.map(({sql,args})=>{
+ const stmt=store.prepare(sql); return stmt.columns().length?{results:stmt.all(...args),meta:{}}:{results:[],meta:stmt.run(...args)};
+})}};
+const send=async value=>{
+ const body=JSON.stringify(value);
+ const headers={'X-Collector-Signature':sign('sha256',Buffer.from(body),pair.privateKey).toString('base64')};
+ return testApp.fetch(new Request('https://test/backup',{method:'POST',headers,body}),{DB:testDB});
+};
+const minute=Math.floor(Date.now()/60000);
+const packet={minute,source:'alternate',rows:{'142A':[['X',null,new Date().toISOString(),41,29,null,1,'G']]},report:{state:'saved',fixes:1}};
+assert.equal((await (await send(packet)).json()).saved,true);
+assert.equal((await (await send(packet)).json()).saved,false);
+assert.equal((await send({...packet,minute:minute-5})).status,400);
+const stat=await (await testApp.fetch(new Request('https://test/status'),{DB:testDB})).json();
+assert.equal(stat.stats.drive.fixes,1);
+assert.equal(stat.taramaAnindaGuncelGPS,1);
+assert.equal((await send({...packet,rows:{},report:{state:'unreachable',fixes:0}})).status,200);
+assert.equal(store.prepare('select count(*) n from scans').get().n,1);

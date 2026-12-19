@@ -96,6 +96,7 @@ async function meter(db,results,calls=0,cron=0){
     ON CONFLICT(day) DO UPDATE SET inv=inv+1,reads=reads+excluded.reads,writes=writes+excluded.writes,
     outbound=outbound+excluded.outbound,scans=scans+excluded.scans`).bind(day,Date.now(),reads,writes+1,calls,cron)]);
 }
+const reportSchema='CREATE TABLE IF NOT EXISTS drive (id INTEGER PRIMARY KEY, minute INTEGER, state TEXT, fixes INTEGER)';
 // Only fresh, signed observations from the owner's backup collector are accepted.
 async function rescue(request,db){
   if(request.method!=='POST')return new Response('POST only',{status:405});
@@ -108,17 +109,28 @@ async function rescue(request,db){
   const algorithm='RSASSA-PKCS1-v1_5';
   const key=await crypto.subtle.importKey('spki',decode('MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvIPV1sbu6IqAzd8cSg61x1brCuTaeS2A1uixsfMf07zxR0cfdua+Y6+PDaFUSNBqro2+KPnFHwyQT0TlMPDstv7BoIYzKNf0M/mUi2cE9/BOcqnpZs3tkM7GhOew0ganxKGQ1EzKQhx9VLxeb10jT5jDPfYX1ApqdRimvXuIiOA1vccQesek5l82ikgs+p7IVusifBvTbHxgx7K2mp+PdOuDvf0UAfNwl3lKybDVd0DBh5UemXJCesI3m2jgexMyk7lATXReZlFlkipUH2MCF/hcGIiw09WkZ1kt691elnk/e1Ak4IKSOAqDPgFa2TKmuGtjnLyLhJSuh3DiwCiBQwIDAQAB'),{name:algorithm,hash:'SHA-256'},false,['verify']);
   if(!await crypto.subtle.verify(algorithm,key,decode(signature),bytes))return new Response(null,{status:403});
-  const {minute,rows}=JSON.parse(new TextDecoder().decode(bytes));
-  const keys=Object.keys(rows),now=Math.floor(Date.now()/60000);
-  if(!Number.isInteger(minute)||minute<now-1||minute>now||!keys.length||keys.length>10||
-    !keys.every(c=>lines.includes(c)&&Array.isArray(rows[c])&&rows[c].every(r=>Array.isArray(r)&&r.length===6&&String(r[1]).startsWith(c+'_'))))
+  let message;
+  try {message=JSON.parse(new TextDecoder().decode(bytes))}catch{return new Response(null,{status:400})}
+  const {minute,rows,source='ibb',report}=message||{};
+  const keys=Object.keys(rows||{}),now=Math.floor(Date.now()/60000);
+  const validReport=report && ['saved','empty','failed','unreachable'].includes(report.state) &&
+    Number.isInteger(report.fixes)&&report.fixes>=0&&report.fixes<=20000;
+  if(!Number.isInteger(minute)||minute<now-1||minute>now||(!keys.length&&!validReport)||keys.length>10||
+    !['ibb','alternate'].includes(source)||!keys.every(c=>lines.includes(c)&&Array.isArray(rows[c])&&
+    rows[c].every(r=>Array.isArray(r)&&(source==='ibb'?r.length===6&&String(r[1]).startsWith(c+'_'):
+      r.length===8&&r[1]===null&&['D','G'].includes(r[7])))))
     return new Response(null,{status:400});
-  const payload=JSON.stringify({minute,source:'ibb',backup:true,target:9,rows,errors:{},retries:0,progress:false});
-  const result=await db.batch([db.prepare(schema),db.prepare(`INSERT INTO scans VALUES (?,?)
+  const payload=JSON.stringify({minute,source,backup:true,target:message.target===8?8:9,rows,errors:{},retries:0,progress:false});
+  const stmts=[db.prepare(schema)];
+  if(keys.length)stmts.push(db.prepare(`INSERT INTO scans VALUES (?,?)
     ON CONFLICT(minute) DO UPDATE SET payload=excluded.payload
-    WHERE json_extract(scans.payload,'$.rows')='{}'`).bind(minute,payload)]);
+    WHERE json_extract(scans.payload,'$.rows')='{}'`).bind(minute,payload));
+  if(validReport)stmts.push(db.prepare(reportSchema),db.prepare(`INSERT INTO drive VALUES (1,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET minute=excluded.minute,state=excluded.state,fixes=excluded.fixes
+    WHERE excluded.minute>=drive.minute`).bind(minute,report.state,report.fixes));
+  const result=await db.batch(stmts);
   await meter(db,result);
-  return Response.json({minute,saved:result[1].meta.changes===1});
+  return Response.json({minute,saved:keys.length>0&&result[1].meta.changes===1});
 }
 
 export default {
@@ -133,7 +145,7 @@ export default {
 
     const headers={'Access-Control-Allow-Origin':'https://sezertrk.github.io','Content-Type':'application/json; charset=utf-8','Cache-Control':'public, max-age=20'};
     if(u.pathname!=='/scans'){
-      const [latest,usage]=await db.batch([db.prepare('SELECT payload FROM scans ORDER BY minute DESC LIMIT 1'),db.prepare('SELECT * FROM counters WHERE day=?').bind(Math.floor(Date.now()/86400000))]);
+      const [,drive,latest,usage]=await db.batch([db.prepare(reportSchema),db.prepare('SELECT minute,state,fixes FROM drive WHERE id=1'),db.prepare('SELECT payload FROM scans ORDER BY minute DESC LIMIT 1'),db.prepare('SELECT * FROM counters WHERE day=?').bind(Math.floor(Date.now()/86400000))]);
       const item=latest.results[0];
       if(!item)return Response.json({durum:'İlk tarama bekleniyor'});
       const x=JSON.parse(item.payload);
@@ -150,8 +162,8 @@ export default {
       const coverageResult=await env.DB.prepare(`SELECT count(DISTINCT CASE WHEN s.minute>=? THEN j.key END) AS six,count(DISTINCT j.key) AS n FROM scans s,
         json_each(s.payload,'$.rows') j WHERE s.minute BETWEEN ? AND ?`).bind(x.minute-5,x.minute-9,x.minute).all();
       const coverage=coverageResult.results[0];
-      count([latest,usage,coverageResult]);
-      const stats={today:usage.results[0]||null,bytes:usage.meta?.size_after,groups:x.usage||{},mask:x.mask,errors:Object.values(x.errors).slice(0,3)};
+      count([drive,latest,usage,coverageResult]);
+      const stats={drive:drive.results[0]||null,today:usage.results[0]||null,bytes:usage.meta?.size_after,groups:x.usage||{},mask:x.mask,errors:Object.values(x.errors).slice(0,3)};
       return Response.json({stats,son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:x.backup?null:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.backup?'Yedek tarama':x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)},{headers});
     }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);

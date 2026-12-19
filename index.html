@@ -2986,8 +2986,13 @@ function observed(code,bus,dir,gps,old){
       const mb=q.bytes==null?null:q.bytes/1000000;
       const error=parts.flatMap(g=>g.failures||[]).join(' ');
       const reason=[error.includes('timeout')?'İBB yanıt süresi aşıldı':'',error.includes('403')?'Yedek servis erişimi reddetti (403)':''].filter(Boolean);
-      get('cfReason').textContent=x.durum==='Yedek tarama'?'İBB yedek verisi kaydedildi. Bulut taramasının 141 hatlık hedefi bu turda karşılanmadı.':(reason.length?reason.join(' · ')+'. ':'')+(x.yanit===0?'Henüz hat yanıtı yok. Cihaz kayıtları ayrı tutulur.':'');
+      get('cfReason').textContent=x.durum==='Yedek tarama'?'Yedek tarama Cloudflare’a ulaştı. Bulut taramasının 141 hatlık hedefi bu turda karşılanmadı.':(reason.length?reason.join(' · ')+'. ':'')+(x.yanit===0?'Henüz hat yanıtı yok. Cihaz kayıtları ayrı tutulur.':'');
+      const d=q.drive,dt=d?.minute*60000;
+      const state=({saved:'Yazıldı',empty:'Yeni GPS yok',failed:'Yazma hatası',unreachable:'Kaynak yanıt vermedi'})[d?.state];
       metricsBox('cfHealth',[
+        ['Drive · son bildirim',dt?logDate.format(dt)+' '+logClock.format(dt):'Bildirim yok'],
+        ['Drive · durum',state?(Date.now()-dt>180000?'Gecikmiş · ':'')+state:'Doğrulanamadı'],
+        ['Drive · yeni GPS',d?.fixes],
         ['Son tur',t?logDate.format(t)+' '+logClock.format(t):'Bekleniyor'],['Durum',x.durum],
         ['Yanıt veren hat',(x.yanit??0)+' / '+(x.hedef??141)],['Son 6 dk · farklı hat',(x.son6DakikaHat??0)+' / 811'],
         ['Son 10 dk · farklı hat',(x.son10DakikaHat??0)+' / 811'],['Güncel GPS',x.taramaAnindaGuncelGPS],['Eski GPS',x.eskiVeyaGecersizGPS],
@@ -3111,7 +3116,7 @@ function observed(code,bus,dir,gps,old){
   }
   get('cloudTrips').onclick=()=>sourceChoice(true);
   get('deviceTrips').onclick=()=>sourceChoice(false);
-  function useLocalBackup(){return cloud && !driveData && (snapshot?.fallback||readError||snapshot?.checked.length===0)}
+  function useLocalBackup(){return cloud && !driveData && (snapshot?.fallback||readError||snapshot?.checked.length===0||snapshot?.rows.length===0)}
   function localRecords(p){
     const codes=p.lines.split(','),k=categories[p.sort];
     const records=(driveData?driveData.rows:cloud&&!useLocalBackup()?(snapshot?.rows||[]):[...book.values()]).filter(t=>(!p.lines||codes.includes(t.code)||codes.includes(t.route)) &&
