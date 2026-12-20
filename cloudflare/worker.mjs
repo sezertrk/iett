@@ -1,19 +1,7 @@
 import lines from './lines.json' with {type:'json'};
-// Parent routes with at least one Esenyurt stop in İBB GetDurak_json (2026-12-19).
-export const fixed=["142A","146","142","142B","HT29","ES1","142ES","ES4","429A","ES2","144A","ES3","76D","142E","147","146F","142T","HS2","144","HT18","418","144H","144M","146A","34G","34C","34BZ","34B","142F","MK15","MR51","E-59","144B","142K","HT48","76G","76BA","401","303A","145M","144K","E-58","E-57","76TM","76","448","401T","400A","145T","BM6","BM5","458","BM7","146T","145","BM8","BM4","HT19","76GM"];
-const priority=['146','142','142A'];
-const district=fixed.filter(code=>!priority.includes(code));
-const rest=lines.filter(c=>!fixed.includes(c));
-const rotating=141-fixed.length;
-export function plan(minute){
-  const other=Array.from({length:rotating},(_,i)=>rest[(minute*rotating+i)%rest.length]);
-  // Each parallel group starts with the district, even if the provider cuts a scan short.
-  // Probe the three requested lines independently, without additional subrequests.
-  return priority.flatMap((first,i)=>{
-    const group=[first,...district.slice(i*19,i*19+19)];
-    return group.concat(other.splice(0,47-group.length));
-  });
-}
+export const fixed=["146","142ES","142","144A","142A","147"];
+const priority=fixed;
+export function plan(){return [...fixed]}
 export function partition(cron){
   if(cron==='* * * * *')return 0;
   return ['*/2 * * * *','1-59/2 * * * *'].includes(cron)?1:2;
@@ -51,7 +39,7 @@ const mergeScan = `INSERT INTO scans(minute,payload) VALUES (?,?)
  '$.retries',coalesce(json_extract(scans.payload,'$.retries'),0)+json_extract(excluded.payload,'$.retries'))
  WHERE json_extract(scans.payload,'$.progress')=1 AND (json_extract(scans.payload,'$.mask') & json_extract(excluded.payload,'$.mask'))=0`;
 export async function scan(db,minute,group=0){
-  const list=plan(minute).slice(group*47,group*47+47);
+  const list=plan(minute).slice(group*2,group*2+2);
   const started=Date.now(), rows={}, errors={},retry=[];
   let limited=false,retries=0,source='ibb',calls=0;
   const failures=[];
@@ -89,7 +77,7 @@ export async function scan(db,minute,group=0){
   while(!limited && retry.length && calls<48 && retries<1){
     retries++;await lookup(retry.shift(),true);
   }
-  const payload=JSON.stringify({minute,group,usage:{[group]:{calls,failures,source,ms:Date.now()-started}}, mask:1<<group,rows,errors,retries,source,target:141,elapsed:Date.now()-started,progress:true});
+  const payload=JSON.stringify({minute,group,usage:{[group]:{calls,failures,source,ms:Date.now()-started}}, mask:1<<group,rows,errors,retries,source,target:6,elapsed:Date.now()-started,progress:true});
   const saved=await db.batch([db.prepare(schema),db.prepare('DELETE FROM scans WHERE minute<=?').bind(minute-1440),
     db.prepare(mergeScan).bind(minute,payload)]);
   if(db.batch && saved?.[0]?.meta)await meter(db,saved,calls,1);
@@ -127,7 +115,7 @@ async function rescue(request,db){
     rows[c].every(r=>Array.isArray(r)&&(source==='ibb'?r.length===6&&String(r[1]).startsWith(c+'_'):
       r.length===8&&r[1]===null&&['D','G'].includes(r[7])))))
     return new Response(null,{status:400});
-  const payload=JSON.stringify({minute,source,backup:true,target:[8,9,10].includes(message.target)?message.target:9,rows,errors:{},retries:0,progress:false});
+  const payload=JSON.stringify({minute,source,backup:true,target:6,rows:Object.fromEntries(keys.filter(c=>fixed.includes(c)).map(c=>[c,rows[c]])),errors:{},retries:0,progress:false});
   const stmts=[db.prepare(schema)];
   if(keys.length)stmts.push(db.prepare(`INSERT INTO scans VALUES (?,?)
     ON CONFLICT(minute) DO UPDATE SET payload=excluded.payload
@@ -174,7 +162,7 @@ export default {
       const coverage=coverageResult.results[0];
       count([drive,latest,usage,coverageResult]);
       const stats={priorityStatus,drive:drive.results[0]||null,today:usage.results[0]||null,bytes:usage.meta?.size_after,groups:x.usage||{},mask:x.mask,errors:Object.values(x.errors).slice(0,3)};
-      return Response.json({stats,esenyurtYanit:fixed.filter(c=>Object.hasOwn(x.rows,c)).length,esenyurtHat:fixed.length,son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:x.backup?null:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.backup?'Yedek tarama':x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)},{headers});
+      return Response.json({stats,esenyurtYanit:fixed.filter(c=>Object.hasOwn(x.rows,c)).length,esenyurtHat:fixed.length,son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length,turDakika:x.backup?null:1,sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.backup?'Yedek tarama':x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)},{headers});
     }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);
     if(!Number.isSafeInteger(after))return new Response('Invalid minute',{status:400});
