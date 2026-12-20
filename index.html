@@ -1319,6 +1319,13 @@ footer a { text-underline-offset: 2px; }
     </section>
   </main>
   <dialog id="health" aria-labelledby="healthTitle"><header><h2 id="healthTitle">Sistem istatistikleri</h2><button id="healthRefresh">Yenile</button><button id="closeHealth">Kapat</button></header>
+<h3>Supabase Free · iett-live</h3>
+<p id="sbTime" role="status">Kullanım ölçümü bekleniyor…</p>
+<div class="quotaRow quotaHead"><span>Kaynak</span><span>Kullanım</span><span>Limit</span><span>Kalan</span></div>
+<div id="sbQuota"></div>
+<dl id="sbMetrics"></dl>
+<p>Veritabanı proje bazında ölçülür. Dosya alanı bu projedeki nesnelerin toplamıdır. 1 GB dosya kotası kuruluşta paylaşılır. MB değerleri ondalıktır.</p>
+<p>— işareti aylık kullanımın alınamadığını gösterir. Tarama PostgreSQL Cron ile çalışır ve Edge Functions çağrısı yapmaz. <a href="https://supabase.com/dashboard/org/qmiwqcjpobypftoynwjw/usage" target="_blank" rel="noopener noreferrer">Supabase kullanım raporunu aç ↗</a></p>
 <h3>Cloudflare · Tarama</h3><dl id="cfHealth">Yükleniyor…</dl>
 <p id="cfReason" role="status"></p><h3>Cloudflare Free · Kota takibi</h3>
 <p id="quotaNote">Sayaçlar yükleniyor…</p>
@@ -3153,7 +3160,38 @@ function observed(code,bus,dir,gps,old){
     }
   }
   setInterval(()=>{if(health.open&&!document.hidden&&!get('healthRefresh').disabled)quotaLive()},30000);
+  let sbBusy=false,sbLast='';
+  async function sbUsage(){
+    if(sbBusy||!health.open||document.hidden)return;
+    sbBusy=true;
+    try{
+      const r=await fetch('https://iemlfcanpqpvvwqmpqcx.supabase.co/rest/v1/rpc/iett_usage',{headers:{apikey:'sb_publishable_IgrJukUCOOpT_T8B1BI14g_cSHanziX'},cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(8000)});
+      if(!r.ok)throw Error();
+      const x=await r.json(),t=Date.parse(x.updated);
+      if(![x.db,x.files,x.poll,t,x.scans,x.ok,x.done].every(Number.isFinite))throw Error();
+      quotaRows('sbQuota',[
+        ['Veritabanı',x.db/1e6,500,'MB'],
+        ['Dosya alanı',x.files/1e6,1000,'MB'],
+        ['Veri çıkışı / ay',null,5,'GB'],
+        ['Edge Functions / ay',null,500000,'çağrı']
+      ]);
+      metricsBox('sbMetrics',[
+        ['Veritabanı doluluğu','%'+fmtN(x.db/5e6)],
+        ['GPS tablosu',fmtN(x.poll/1e6)+' MB'],
+        ['Son 1 saat · tur',fmtN(x.scans)],
+        ['Başarılı yanıt / sonuçlanan',fmtN(x.ok)+' / '+fmtN(x.done)],
+        ['Son başarılı tur başlangıcı',x.lastOk?logClock.format(Date.parse(x.lastOk)):'—']
+      ]);
+      sbLast=logDate.format(t)+' '+logClock.format(t);
+      get('sbTime').textContent=(Date.now()-t>75000?'Ölçüm gecikti · ':'30 sn aralıkla · ')+'Son ölçüm '+sbLast;
+    }catch{
+      get('sbTime').textContent='Supabase kullanımına ulaşılamadı.'+(sbLast?' Son ölçüm '+sbLast:'')+' Tekrar denenecek.';
+    }finally{sbBusy=false}
+  }
+  setInterval(sbUsage,30000);
+  document.addEventListener('visibilitychange',sbUsage);
   async function healthData(){
+    sbUsage();
     const base='https://api.github.com/repos/sezertrk/iett';
     get('healthRefresh').disabled=true;
     const [repo,runs]=await Promise.allSettled([getJSON(base),getJSON(base+'/actions/runs?per_page=100'),quotaLive()]);
