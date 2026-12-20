@@ -164,7 +164,7 @@ export default {
           all.add(id);
           let gps=Date.parse(stampWithZone(stamp));
           const ref=x.minute*60000+30000;
-          if(gps>ref+60000 && /[+]0000$/.test(stamp))gps-=10800000;
+          if(x.source==='alternate' && /[+]0000$/.test(stamp))gps-=10800000;
           if(gps>=ref-300000 && gps<=ref+30000){fresh.add(id);tracked?.add(id)}
         }
         if(tracked)priorityStatus[code]={fresh:tracked.size,reported:observations.length};

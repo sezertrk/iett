@@ -2665,7 +2665,7 @@ const IettStreetMap = (() => {
     if (turkish) return Date.parse(turkish[3] + '-' + turkish[2] + '-' + turkish[1] + 'T' + turkish[4] + '+03:00');
     const parsed = Date.parse(stamp);
     // The point-passing feed can label Istanbul wall-clock time with a +0000 suffix.
-    if (/T\d\d:\d\d:\d\d\.\d{3}\+0000$/.test(stamp) && parsed > now + 60_000) return parsed - 10_800_000;
+    if (/T\d\d:\d\d:\d\d\.\d{3}\+0000$/.test(stamp)) return parsed - 10_800_000;
     return parsed;
   }
 
@@ -3179,6 +3179,7 @@ function observed(code,bus,dir,gps,old){
         for(const [id,branch,stamp,y,x,stop,seq,dir] of rows){
           const alt=dir?matchBackup(code,[{kapino:id,latitude:y,longitude:x,last_seen:stamp,route_code:code,stop_sequence:seq,direction_letter:dir}],scan.minute*60000+30000,line)[0]:null;
           if(typeof id!=='string'||typeof stamp!=='string')continue;
+          if(dir&&!alt)continue;
           const gps=alt?.gps??Date.parse(stamp.replace(' ','T')+'+03:00'),lat=Number(y),lon=Number(x);
           if(!(gps>=scan.minute*60000-300000&&gps<=scan.minute*60000+60000&&lat>=40.5&&lat<=41.7&&lon>=27.5&&lon<=30.5))continue;
           let v=line.variants.find(v=>v[7]===(alt?.route_variant||branch));const bus=id.replace(/[\s-]/g,'').toUpperCase(),old=recent.get(bus);
@@ -3945,7 +3946,7 @@ function observed(code,bus,dir,gps,old){
   for(const b of rows){
     const lat=Number(b.latitude),lon=Number(b.longitude),seq=Number(b.stop_sequence)-1;
     let gps=Date.parse(b.last_seen);
-    if(gps>now+60000 && /[+]0000$/.test(b.last_seen))gps-=10800000;
+    if(/[+]0000$/.test(b.last_seen))gps-=10800000;
     const dir=b.direction_letter;
     if(b.route_code!==code || !b.kapino || !['G','D'].includes(dir) || !(gps>=now-300000 && gps<=now+30000) || !(lat>=40.5 && lat<=41.7 && lon>=27.5 && lon<=30.5))continue;
     const options=line.variants.filter(v=>v[7].split('_').at(-2)===dir);
