@@ -176,6 +176,13 @@ export default {
       const stats={priorityStatus,drive:drive.results[0]||null,today:usage.results[0]||null,bytes:usage.meta?.size_after,groups:x.usage||{},mask:x.mask,errors:Object.values(x.errors).slice(0,3)};
       return Response.json({stats,esenyurtYanit:fixed.filter(c=>Object.hasOwn(x.rows,c)).length,esenyurtHat:fixed.length,son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:x.backup?null:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.backup?'Yedek tarama':x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)},{headers});
     }
+    if(u.searchParams.has('before')){
+      const before=Number(u.searchParams.get('before'));
+      if(!Number.isSafeInteger(before))return new Response('Invalid minute',{status:400});
+      const history=await db.prepare('SELECT payload FROM scans WHERE minute<? AND minute>=? ORDER BY minute DESC LIMIT 60').bind(before,Math.floor(Date.now()/60000)-1439).all();
+      count([history]);
+      return new Response('['+history.results.map(x=>x.payload).reverse().join(',')+']',{headers});
+    }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);
     if(!Number.isSafeInteger(after))return new Response('Invalid minute',{status:400});
     const result=await env.DB.prepare('SELECT payload FROM scans WHERE minute>? AND (COALESCE(json_extract(payload, \'$.progress\'),0)=0 OR minute*60000+90000<=?) ORDER BY minute LIMIT 15').bind(after,Date.now()).all();

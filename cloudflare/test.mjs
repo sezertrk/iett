@@ -98,3 +98,4 @@ for(const [i,code] of ['146','142','142A'].entries()){
   assert.equal(requests.length,48);
   assert.ok(requests[1].endsWith('/'+code+'/buses'));
 }
+assert.equal((await get('scans?before='+(m+1))).at(-1).minute,m);

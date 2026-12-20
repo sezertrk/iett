@@ -3061,7 +3061,7 @@ function unusualLegs(t){
     if(u&&!validWorker(u)){alert('Geçerli bir workers.dev adresi girin.');return}
     workerURL=u;
     try{localStorage.setItem('iettWorker',u)}catch{}
-    scanCache.clear();snapshot=null;attempt=0;readError=false;generation++;reading=false;sourceChoice(true);
+    prior=[];historyAt=0;scanCache.clear();snapshot=null;attempt=0;readError=false;generation++;reading=false;sourceChoice(true);
   };
 function observed(code,bus,dir,gps,old){
   const branch=code+'_'+dir+'_BELIRSIZ';
@@ -3235,7 +3235,7 @@ function observed(code,bus,dir,gps,old){
         }
         if(!changed){
           reading=false;
-          if(journal.open&&cloud)get('logStatus').textContent=archiveStatus(Date.now());
+          if(journal.open&&cloud)renderBook();
           return;
         }
         snapshot=cloudData([...scanCache.values()].sort((a,b)=>a.minute-b.minute));readError=false;
@@ -3470,6 +3470,30 @@ function observed(code,bus,dir,gps,old){
     const full=records.filter(t=>t.stats?.duration).map(t=>t.stats.duration);
     return {rows:records.slice(page*100,(page+1)*100),total:records.length,complete:full.length,longest:full.length?Math.max(...full):null,shortest:full.length?Math.min(...full):null,size:100};
   }
+  let prior=[],historyBusy=false,historyAt=0,historyError=false;
+  async function findPrevious(){
+    if(historyBusy||Date.now()-historyAt<300000)return;
+    historyBusy=true;historyAt=Date.now();historyError=false;
+    const epoch=generation;
+    try{
+      let before=Math.floor(Date.now()/60000)-29;
+      const buffer=[];
+      for(let i=0;i<24;i++){
+        const part=await getJSON(workerURL+'/scans?before='+before);
+        if(epoch!==generation||!journal.open||!combined){historyAt=0;return}
+        if(!part.length)break;
+        if(part.at(-1).minute>=before)throw Error('Arşiv desteği yok');
+        before=part[0].minute;
+        buffer.unshift(...part);
+        const rows=cloudData(buffer).rows.filter(hasPassage);
+        if(rows.some(t=>inDistrict(branchLabels[t.branch]||t.route||t.code))||part.length<60){
+          prior=rows;break;
+        }
+        if(buffer.length>60)buffer.splice(60);
+      }
+    }catch{historyError=true;historyAt=Date.now()-240000}
+    finally{historyBusy=false;if(journal.open&&combined)setTimeout(renderBook,0)}
+  }
   async function renderBook(){
     const token=++jobs,p=filterParams();
     lastRead=Date.now();
@@ -3484,9 +3508,16 @@ function observed(code,bus,dir,gps,old){
     get('exceptionTrips').setAttribute('aria-pressed',String(p.sort!=='last'));
     let result,remote=false;
     if(token!==jobs)return;
-    const source=activeRows();
-    if(!remote)result=localRecords(p,source);
-    if(page>0&&!result.rows.length){page=Math.max(0,Math.ceil(result.total/result.size)-1);result=localRecords(p,source)}
+    let source=activeRows(),historical=false;
+    result=localRecords(p,source);
+    const lookup=combined&&workerURL&&snapshot&&!result.total&&!p.lines&&!p.bus&&p.sort==='last'&&dayFilter.value==='today';
+    if(lookup){
+      findPrevious();
+      const older=prior.filter(t=>Date.now()-t.last<86400000);
+      const previous=localRecords({...p,day:''},older);
+      if(previous.total){source=older;result=previous;historical=true}
+    }
+    if(page>0&&!result.rows.length){page=Math.max(0,Math.ceil(result.total/result.size)-1);result=localRecords(historical?{...p,day:''}:p,source)}
     shownTrips=result.rows;
     const total=result.total;
     get('cloudTrips').textContent=workerURL?'Cloudflare · 30 dk':'GitHub arşivi';
@@ -3494,12 +3525,15 @@ function observed(code,bus,dir,gps,old){
     get('cloudTrips').setAttribute('aria-pressed',String(cloud&&!combined));
     get('deviceTrips').setAttribute('aria-pressed',String(!cloud&&!driveData));get('driveOpen').setAttribute('aria-pressed',String(!!driveData));
     if(cloud)refreshArchive();
-    get('logStatus').textContent=archiveStatus(Date.now());
+    get('logStatus').textContent=historical?
+      'Güncel eşleşme yok · Arşiv gösteriliyor · Son GPS '+logDate.format(Math.max(...result.rows.map(t=>t.last)))+' '+logClock.format(Math.max(...result.rows.map(t=>t.last))):
+      lookup&&historyBusy?'Son 30 dk içinde eşleşme yok · Önceki seferler aranıyor…':
+      lookup&&historyError?'Önceki seferler yüklenemedi. Yeniden denenecek.':archiveStatus(Date.now());
     const stats=get('logStats');
     stats.replaceChildren();
     const cloudView=cloud&&!useLocalBackup()&&!driveData;
     const allCount=source.filter(hasPassage).length;
-    const scope=combined?' · son 30 dk':cloudView&&workerURL?' · son 30 dk':driveData?' · dosya':cloudView?' · arşiv':' · cihaz';
+    const scope=historical?' · arşiv':combined?' · son 30 dk':cloudView&&workerURL?' · son 30 dk':driveData?' · dosya':cloudView?' · arşiv':' · cihaz';
     for(const [label,value] of [['Toplam sefer kaydı'+scope,allCount??'—'],[districtOnly?'Esenyurt':'Filtrelenen',total],['Tam sefer',result.complete],['En uzun',duration(result.longest)],['En kısa',duration(result.shortest)]]){
       const span=make('span',label+' ');span.append(make('b',String(value)));stats.append(span);
     }
@@ -3509,7 +3543,7 @@ function observed(code,bus,dir,gps,old){
     const chosen=shownTrips.find(t=>t.key===chosenKey)||shownTrips.find(t=>chosenKey&&prevChosen?.bus===t.bus&&prevChosen?.branch===t.branch&&t.start<=Number(prevChosen.last)&&t.last>=Number(prevChosen.last))||shownTrips[0];
     chosenKey=chosen?.key||'';
     get('exportLog').disabled=!chosen;
-    get('logCount').textContent=total>100?(page+1)+' / '+Math.ceil(total/result.size):total+' sefer';
+    get('logCount').textContent=historical?'Arşiv · '+total+' sefer':total>100?(page+1)+' / '+Math.ceil(total/result.size):total+' sefer';
     const oldTop=tripList.scrollTop;
     const rows=document.createDocumentFragment();
     for(const t of shownTrips){
