@@ -2870,7 +2870,7 @@ function advance(line,v,row,gps,previous) {
     t.near=near;
     for(let i=1;i<refs.length;i++){
       const m=marks[i];
-      if(t.events[i] || i<(t.high||0))continue;
+      if(t.events[i] || i<(t.high||0) || row.sharedStops?.[i]===false)continue;
       if(near===i)t.events[i]=gps;
       else if(steady && m!=null && t.pos<m && m<=pos)t.events[i]=-Math.round(t.last+gap*(m-t.pos)/delta);
       if(t.events[i])t.high=i;
@@ -3242,7 +3242,7 @@ function observed(code,bus,dir,gps,old){
             recent.set(bus,t);records.set(t.key,t);fixes++;continue;
           }
           if(old?.source==='uncertain'&&old.code===code&&gps-old.last<=900000)records.delete(old.key);
-          const t=advance(line,v,{latitude:lat,longitude:lon,kapino:bus,source:alt?.source||'ibb',stop_sequence:seq,nearest_stop:stop},gps,old);
+          const t=advance(line,v,{latitude:lat,longitude:lon,kapino:bus,source:alt?.source||'ibb',sharedStops:alt?.sharedStops,stop_sequence:seq,nearest_stop:stop},gps,old);
           t.lastSeq=Number(seq)||0;
           t.stats=metrics(t,v);recent.set(bus,t);records.set(t.key,t);fixes++;
         }
@@ -4021,10 +4021,17 @@ function observed(code,bus,dir,gps,old){
     }
     matches.sort((a,b)=>a[1]-b[1]);
     const distinct=matches.length===1 || (matches.length>1 && matches[0][1]<480 && matches[1][1]-matches[0][1]>220);
-    const branch=distinct?matches[0][0][7]:code+'_'+dir+'_BELIRSIZ';
+    // Same service and stop order at this GPS fix, but different road geometry.
+    // Keep a stable reference on shared stops without merging numbered departures.
+    const main=matches.find(([v])=>v[7]===code+'_'+dir+'_D0')?.[0];
+    const shared=!distinct&&code==='142'&&main&&seq>=0&&matches.every(([v])=>
+      !branchLabels[v[7]]&&v[6].length===main[6].length&&v[6][0]===main[6][0]&&
+      v[6].at(-1)===main[6].at(-1)&&v[6][seq]===main[6][seq]);
+    const sharedStops=shared?main[6].map((id,i)=>matches.every(([v])=>v[6][i]===id)):null;
+    const branch=shared?main[7]:distinct?matches[0][0][7]:code+'_'+dir+'_BELIRSIZ';
     const alias=branchLabels[matches[0]?.[0]?.[7]];
     const aliasHint=!distinct&&alias&&matches.every(([v])=>branchLabels[v[7]]===alias)?alias:null;
-    out.push({kapino:String(b.kapino),latitude:lat,longitude:lon,gps,route_code:code,route_variant:distinct?branch:null,aliasHint,candidates:matches.map(pair=>pair[0][7]),stop_sequence:seq+1,
+    out.push({kapino:String(b.kapino),latitude:lat,longitude:lon,gps,route_code:code,sharedStops,route_variant:(distinct||shared)?branch:null,aliasHint,candidates:matches.map(pair=>pair[0][7]),stop_sequence:seq+1,
       last_seen:new Date(gps).toISOString(),source:options.length===1 && distinct?'single':'matched',direction_letter:dir});
   }
   return out;
