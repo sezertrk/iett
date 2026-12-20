@@ -18,12 +18,13 @@ export async function collect(db){
 }
 export default {
  async scheduled(event,env){await collect(env.DB)},
- async fetch(request,env){
+ async fetch(request,env,ctx){
  const path=new URL(request.url).pathname;
  if(path==='/backup'||path==='/scans')return new Response(null,{status:410});
  if(path==='/status'||path==='/fleet'){
  const headers={'Access-Control-Allow-Origin':'https://sezertrk.github.io','Cache-Control':'no-store'};
  const row=await env.DB.prepare('SELECT attempt,ok,reason'+(path==='/fleet'?',payload':'')+' FROM fleet_state WHERE id=1').first().catch(()=>null);
+ if(path==="/fleet" && row?.reason?.startsWith("Invalid redirect"))ctx.waitUntil(collect(env.DB));
  return Response.json(row||{reason:'Bekleniyor'},{headers});
  }
  return env.ASSETS.fetch(request);
