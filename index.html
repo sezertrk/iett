@@ -1411,7 +1411,7 @@ footer a { text-underline-offset: 2px; }
       <details class="journal-help"><summary>GPS saatleri ve hesaplama yöntemi</summary>
         <p>Ardışık iki durak arasında 5 dakika ve üzeri uyarı üretir. GPS boşluğu varsa neden belirlenemez. İlk duraktan ayrılış, dosyadaki aynı güzergâh ve gün tipinin en yakın tarifesiyle karşılaştırılır. 5–10 dakika fark uyarı, 10 dakikanın üzeri belirgin sapma sayılır. Araç ile planlı sefer eşleşmesi kesin değildir.</p><p>İstanbul saati kullanılır. Gün, ilk gözlem tarihinde başlar. GPS durak yakınındaki konum saatidir. ≈ tahmin, — eksik kayıttır. Tam sefer için kalkış ve varış gözlemi, en az %80 durak kaydı ve en fazla 150 saniyelik veri aralığı gerekir.</p>
         <p>Uç değerler filtrelenmiş gruptaki sıralamayı gösterir. İki tahmine dayanan, 5 saniyeden kısa veya 60 dakikadan uzun aralıklar ile fiziksel olarak tutarsız hızlar elenir. Bekleme, rota dışı süre ve GPS kesintisi uyarısı 5 dakikadan başlar. Trafik yorumu aynı güzergâhta aynı durak çiftinden 15 dakika önce veya sonra geçen en az iki başka otobüsün GPS sürelerine dayanır. Doğrudan yol ölçümü değildir. Trafik veya seyrek sorgulama da bu sonuçlara yol açabilir.</p>
-        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Supabase 811 ana hattı tarar. 6 öncelikli hat 10 saniyede bir, diğer 805 hat 23’erli gruplarla yaklaşık 5 dk 50 sn içinde sorgulanır. Görünür sekmede haritada seçilen hatlarla birlikte 142, 142A, 142ES, 144A, 146 ve 147 yaklaşık 6 saniyede bir sorgulanır. Tümü görünümü son 30 dakikada güncellenen bulut ve cihaz seferlerini birlikte gösterir. Durak geçişi olmayan kayıtlar listelenmez. Tarayıcı arka planda taramayı yavaşlatabilir. GitHub arşivi önceki kayıtları gösterir. Sunucu ayarından bağlanan Cloudflare son 30 dakikayı gösterir. Cloudflare aynı altı hattı dakikada bir hedefler. Deparlar ana hattın yanıtından ayrılır. Eksik GPS verisi seferin yapılmadığını göstermez. Cloudflare son 24 saati saklar. GitHub yedeği en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
+        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Supabase 811 ana hattı tarar. 6 öncelikli hat 10 saniyede bir, diğer 805 hat 23’erli gruplarla yaklaşık 5 dk 50 sn içinde sorgulanır. Görünür sekmede haritada seçilen ve bugünün sefer filtresindeki ilk 5 hatla birlikte 142, 142A, 142ES, 144A, 146 ve 147 yaklaşık 6 saniyede bir sorgulanır. Tümü görünümü son 30 dakikada güncellenen bulut ve cihaz seferlerini birlikte gösterir. Durak geçişi olmayan kayıtlar listelenmez. Tarayıcı arka planda taramayı yavaşlatabilir. GitHub arşivi önceki kayıtları gösterir. Sunucu ayarından bağlanan Cloudflare son 30 dakikayı gösterir. Cloudflare aynı altı hattı dakikada bir hedefler. Deparlar ana hattın yanıtından ayrılır. Eksik GPS verisi seferin yapılmadığını göstermez. Cloudflare son 24 saati saklar. GitHub yedeği en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
       </details>
         </aside>
       </div>
@@ -3280,11 +3280,12 @@ function observed(code,bus,dir,gps,old){
   const scanCache=new Map();
   let supaCursor=0;
   async function supaScans(){
-    const res=await fetch('https://iemlfcanpqpvvwqmpqcx.supabase.co/rest/v1/rpc/iett_recent?after_ms='+Math.max(0,supaCursor-1500),{
+    const res=await fetch('https://iemlfcanpqpvvwqmpqcx.supabase.co/rest/v1/rpc/iett_recent?after_ms='+(supaCursor?supaCursor+1:0),{
       headers:{apikey:'sb_publishable_IgrJukUCOOpT_T8B1BI14g_cSHanziX'},credentials:'omit',signal:AbortSignal.timeout(5000),cache:'no-store'
     });
     if(!res.ok)throw Error('Supabase');
     const scans=await res.json();
+    if(!scans.length&&supaCursor>Date.now()-45000)return [];
     const latest=scans.at(-1);
     if(!latest||latest.at_ms<Date.now()-45000||!Object.keys(latest.rows).length)throw Error('Eksik tur');
     return scans;
@@ -3305,7 +3306,7 @@ function observed(code,bus,dir,gps,old){
         try{
           const data=await supaScans();
           if(epoch!==generation)return;
-          groups=[data];supaCursor=data.at(-1).at_ms;
+          groups=[data];if(data.length)supaCursor=data.at(-1).at_ms;
         }catch{
         const cursor=Math.max(...[...scanCache.keys()].filter(Number.isInteger));
         const ranges=cursor>=start+18?[cursor-3]:[start,start+15];
@@ -3508,14 +3509,14 @@ function observed(code,bus,dir,gps,old){
       const matches=source.filter(t=>t.code===base&&(!p.day||pageDay(Math.abs(t.departure)||t.start)===p.day));
       const trips=matches.filter(t=>(branchLabels[t.branch]||t.route)===code&&hasPassage(t));
       const unclear=new Set(matches.filter(t=>t.source==='uncertain'&&!t.aliasHint).map(t=>t.bus)).size;
-      const checks=[...scanCache.values()].filter(s=>Array.isArray(s.rows[base])&&(!p.day||pageDay(s.minute*60000)===p.day)).sort((a,b)=>b.minute-a.minute);
+      const checks=[...scanCache.values()].filter(s=>Array.isArray(s.rows[base])&&(!p.day||pageDay(s.minute*60000)===p.day)).sort((a,b)=>(b.at_ms||b.minute*60000)-(a.at_ms||a.minute*60000));
       const last=checks[0];
       const lines=[];
       if(trips.length)lines.push(trips.length+' sefer kaydı'+(trips.some(t=>t.source!=='ibb')?' · GPS tahmini içerir':''));
       else if(activeCloud&&p.day&&p.day!==pageDay(Date.now())&&!last)lines.push('Seçilen gün 30 dk kapsamı dışında. Drive dosyasını açın.');
       else if(cloud&&!snapshot&&reading)lines.push('Tarama sonuçları yükleniyor…');
       else if(activeCloud&&!last)lines.push('Son 30 dk içinde '+base+' için tarama yanıtı yok.');
-      else if(activeCloud&&last&&Date.now()-last.minute*60000>180000)lines.push('Ana hattın taraması gecikti.');
+      else if(activeCloud&&last&&Date.now()-(last.at_ms||last.minute*60000)>(priorityCodes.includes(base)?180000:420000))lines.push('Ana hattın taraması gecikti.');
       else if(activeCloud&&last&&!last.rows[base].length)lines.push('Ana hat son sorguda araç bildirmedi.');
       else if(activeCloud&&last&&matches.length===0)lines.push('Geçerli GPS alınamadı.');
       else if(matches.some(t=>(branchLabels[t.branch]||t.route)===code))lines.push('GPS var, henüz durak geçişi yok.');
@@ -3523,7 +3524,7 @@ function observed(code,bus,dir,gps,old){
       else if(matches.length)lines.push('Ana hatta GPS var. Bu deparla eşleşme yok.');
       else if(cloud&&useLocalBackup())lines.push('Bulut taraması doğrulanamadı. Cihazda eşleşme yok.');
       else lines.push((driveData?'Dosyada':'Bu cihazda')+' depar eşleşmesi yok.');
-      if(activeCloud&&last)lines.push(base+' · '+logClock.format(last.minute*60000)+' · '+checks.length+' tarama · son yanıtta '+last.rows[base].length+' araç');
+      if(activeCloud&&last)lines.push(base+' · '+logClock.format(last.at_ms||last.minute*60000)+' · '+checks.length+' tarama · son yanıtta '+last.rows[base].length+' araç');
       const direct=directChecks.get(base);
       const canCheck=!driveData&&(!p.day||p.day===pageDay(Date.now()));
       if(canCheck&&direct){
@@ -4121,7 +4122,10 @@ function observed(code,bus,dir,gps,old){
   async function minuteScan(){
     if(minuteBusy||!liveEnabled||!navigator.onLine)return;
     minuteBusy=true;
-    const codes=[...new Set([...priorityCodes,...Array.from(selected.values(),l=>l.base||l.code)])];
+    const filter=journal.open&&combined?filterParams():null;
+    const focus=filter&&(!filter.day||filter.day===pageDay(Date.now()))?
+      filter.lines.split(',').map(c=>routeByCode.get(c)).filter(Boolean).slice(0,5):[];
+    const codes=[...new Set([...priorityCodes,...[...selected.values(),...focus].map(l=>l.base||l.code)])];
     let checked=0,blocked=false;
     const started=Date.now();
     let done=0,freshCount=0;
