@@ -128,7 +128,7 @@ async function rescue(request,db){
   return Response.json({minute,saved:keys.length>0&&result[1].meta.changes===1});
 }
 
-export default {
+export const legacyWorker = {
   async scheduled(event,env){await scan(env.DB,Math.floor(event.scheduledTime/60000),partition(event.cron))},
   async fetch(request,env,ctx){
     const u=new URL(request.url);
@@ -168,5 +168,16 @@ export default {
     if(!Number.isSafeInteger(after))return new Response('Invalid minute',{status:400});
     const result=await env.DB.prepare('SELECT payload FROM scans WHERE minute>? AND (COALESCE(json_extract(payload, \'$.progress\'),0)=0 OR minute*60000+90000<=?) ORDER BY minute LIMIT 15').bind(after,Date.now()).all();
     count([result]);return new Response('['+result.results.map(x=>x.payload).join(',')+']',{headers});
+  }
+};
+
+// Desktop-only mode. Never schedule upstream requests or accept uploads.
+export default {
+  async scheduled(){},
+  async fetch(request,env){
+    const path=new URL(request.url).pathname;
+    if(path==='/status')return Response.json({durum:'Yerel mod',active:false});
+    if(path==='/scans'||path==='/backup')return new Response('Local mode',{status:410});
+    return env.ASSETS?env.ASSETS.fetch(request):new Response('Local mode');
   }
 };

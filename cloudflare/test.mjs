@@ -1,6 +1,6 @@
 import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
-import app,{scan,plan,stampWithZone,partition,fixed} from './worker.mjs';
+import desktop,{legacyWorker as app,scan,plan,stampWithZone,partition,fixed} from './worker.mjs';
 const conn=new DatabaseSync(':memory:');
 const DB={prepare(q){return {args:[],bind(...a){this.args=a;return this},run(){return conn.prepare(q).run(...this.args)},first(){return conn.prepare(q).get(...this.args)},all(){return {results:conn.prepare(q).all(...this.args)}}}},batch(stmts){return stmts.map(s=>s.all())}};
 const get=async path=>(await app.fetch(new Request('https://example.org/'+path),{DB})).json();
@@ -46,7 +46,7 @@ const pub=pair.publicKey.export({type:'spki',format:'der'}).toString('base64');
 const source=readFileSync(new URL('./worker.mjs',import.meta.url),'utf8')
  .replace(/^import lines .*$/m,'const lines='+JSON.stringify(['142A'])+';')
  .replace(/decode\('MIIB[^']+'\)/,"decode('"+pub+"')");
-const {default:testApp}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {legacyWorker:testApp}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const store=new DatabaseSync(':memory:');
 const testDB={prepare(sql){return {sql,args:[],all(){return testDB.batch([this])[0]},bind(...args){this.args=args;return this}}},batch(statements){return statements.map(({sql,args})=>{
  const stmt=store.prepare(sql); return stmt.columns().length?{results:stmt.all(...args),meta:{}}:{results:[],meta:stmt.run(...args)};
@@ -83,3 +83,6 @@ for(const [i,code] of ['146','142','142A'].entries()){
   assert.equal(requests.length,3);
   assert.ok(requests[1].endsWith('/'+code+'/buses'));
 }
+await desktop.scheduled();
+assert.equal((await (await desktop.fetch(new Request('https://example.org/status'))).json()).active,false);
+assert.equal((await desktop.fetch(new Request('https://example.org/backup',{method:'POST'}))).status,410);
