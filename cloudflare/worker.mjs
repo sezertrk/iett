@@ -20,6 +20,7 @@ export default {
  async scheduled(event,env){await collect(env.DB)},
  async fetch(request,env){
  const path=new URL(request.url).pathname;
+ if(path==='/fleet'&&request.method==='POST'){await collect(env.DB)}
  if(path==='/backup'||path==='/scans')return new Response(null,{status:410});
  if(path==='/status'||path==='/fleet'){
  const headers={'Access-Control-Allow-Origin':'https://sezertrk.github.io','Cache-Control':'no-store'};
