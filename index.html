@@ -3117,6 +3117,11 @@ function observed(code,bus,dir,gps,old){
       const d=q.drive,dt=d?.minute*60000;
       const state=({saved:'Yazıldı',empty:'Yeni GPS yok',failed:'Yazma hatası',unreachable:'Kaynak yanıt vermedi'})[d?.state];
       metricsBox('cfHealth',[
+        ...['146','142','142A'].map(code=>{
+          const data=q.priorityStatus?.[code];
+          const label=!data?'Yanıt yok':data.fresh?data.fresh+' güncel araç':data.reported?'Yalnız eski GPS':'Araç bildirilmedi';
+          return [code+' · son tur',label];
+        }),
         ['Drive · son bildirim',dt?logDate.format(dt)+' '+logClock.format(dt):'Bildirim yok'],
         ['Drive · durum',state?(Date.now()-dt>180000?'Gecikmiş · ':'')+state:'Doğrulanamadı'],
         ['Drive · yeni GPS',d?.fixes],

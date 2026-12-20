@@ -12,7 +12,7 @@ for(let m=0;m<752;m++){
   const group=plan(m);
 
   assert.equal(new Set(group).size,141);
-  assert.deepEqual([group[0],group[47],group[94],group[1]],['142A','142','142B','146']);
+  assert.deepEqual([group[0],group[47],group[94],group[1]],['146','142','142A','142B']);
   for(const i of [0,47,94]){
     let outside=false;
     for(const code of group.slice(i,i+47)){
@@ -37,6 +37,8 @@ assert.equal(data.yanit,141);
 assert.equal(data.tekrar,1);
 assert.equal(data.turDakika,10);
 assert.equal(data.esenyurtYanit,59);
+assert.deepEqual(data.stats.priorityStatus['146'],{fresh:0,reported:0});
+assert.ok(count<=48*4);
 assert.equal((await get('scans?after='+(m-1))).length,1);
 globalThis.fetch=async()=>new Response('',{status:429});
 await scan(DB,m+1,0);await scan(DB,m+1,1);await scan(DB,m+1,2);
@@ -77,5 +79,22 @@ assert.equal((await send({...packet,minute:minute-5})).status,400);
 const stat=await (await testApp.fetch(new Request('https://test/status'),{DB:testDB})).json();
 assert.equal(stat.stats.drive.fixes,1);
 assert.equal(stat.taramaAnindaGuncelGPS,1);
+assert.deepEqual(stat.stats.priorityStatus['142A'],{fresh:1,reported:1});
+assert.equal(stat.stats.priorityStatus['142'],null);
 assert.equal((await send({...packet,rows:{},report:{state:'unreachable',fixes:0}})).status,200);
 assert.equal(store.prepare('select count(*) n from scans').get().n,1);
+// A timeout of the primary provider still leaves room for 47 fallback requests.
+for(const [i,code] of ['146','142','142A'].entries()){
+  const requests=[];
+  globalThis.fetch=async(url,opts)=>{
+    requests.push(url);
+    if(opts.body){
+      assert.ok(opts.body.includes('<HatKodu>'+code+'</HatKodu>'));
+      throw Error('timeout');
+    }
+    return Response.json([]);
+  };
+  await scan(DB,m+15,i);
+  assert.equal(requests.length,48);
+  assert.ok(requests[1].endsWith('/'+code+'/buses'));
+}

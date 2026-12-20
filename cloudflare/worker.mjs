@@ -1,13 +1,18 @@
 import lines from './lines.json' with {type:'json'};
 // Parent routes with at least one Esenyurt stop in İBB GetDurak_json (2026-12-19).
 export const fixed=["142A","146","142","142B","HT29","ES1","142ES","ES4","429A","ES2","144A","ES3","76D","142E","147","146F","142T","HS2","144","HT18","418","144H","144M","146A","34G","34C","34BZ","34B","142F","MK15","MR51","E-59","144B","142K","HT48","76G","76BA","401","303A","145M","144K","E-58","E-57","76TM","76","448","401T","400A","145T","BM6","BM5","458","BM7","146T","145","BM8","BM4","HT19","76GM"];
+const priority=['146','142','142A'];
+const district=fixed.filter(code=>!priority.includes(code));
 const rest=lines.filter(c=>!fixed.includes(c));
 const rotating=141-fixed.length;
 export function plan(minute){
   const other=Array.from({length:rotating},(_,i)=>rest[(minute*rotating+i)%rest.length]);
   // Each parallel group starts with the district, even if the provider cuts a scan short.
-  return [[...fixed.slice(0,2),...fixed.slice(4,22)], [fixed[2],...fixed.slice(22,41)], [fixed[3],...fixed.slice(41)]]
-    .flatMap(group=>group.concat(other.splice(0,47-group.length)));
+  // Probe the three requested lines independently, without additional subrequests.
+  return priority.flatMap((first,i)=>{
+    const group=[first,...district.slice(i*19,i*19+19)];
+    return group.concat(other.splice(0,47-group.length));
+  });
 }
 export function partition(cron){
   if(cron==='* * * * *')return 0;
@@ -152,20 +157,23 @@ export default {
       if(!item)return Response.json({durum:'İlk tarama bekleniyor'});
       const x=JSON.parse(item.payload);
       const fresh=new Set(),all=new Set();
-      for(const observations of Object.values(x.rows)){
+      const priorityStatus=Object.fromEntries(priority.map(code=>[code,null]));
+      for(const [code,observations] of Object.entries(x.rows)){
+        const tracked=priority.includes(code)?new Set():null;
         for(const [id,,stamp] of observations){
           all.add(id);
           let gps=Date.parse(stampWithZone(stamp));
           const ref=x.minute*60000+30000;
           if(gps>ref+60000 && /[+]0000$/.test(stamp))gps-=10800000;
-          if(gps>=ref-300000 && gps<=ref+30000)fresh.add(id);
+          if(gps>=ref-300000 && gps<=ref+30000){fresh.add(id);tracked?.add(id)}
         }
+        if(tracked)priorityStatus[code]={fresh:tracked.size,reported:observations.length};
       }
       const coverageResult=await env.DB.prepare(`SELECT count(DISTINCT CASE WHEN s.minute>=? THEN j.key END) AS six,count(DISTINCT j.key) AS n FROM scans s,
         json_each(s.payload,'$.rows') j WHERE s.minute BETWEEN ? AND ?`).bind(x.minute-5,x.minute-9,x.minute).all();
       const coverage=coverageResult.results[0];
       count([drive,latest,usage,coverageResult]);
-      const stats={drive:drive.results[0]||null,today:usage.results[0]||null,bytes:usage.meta?.size_after,groups:x.usage||{},mask:x.mask,errors:Object.values(x.errors).slice(0,3)};
+      const stats={priorityStatus,drive:drive.results[0]||null,today:usage.results[0]||null,bytes:usage.meta?.size_after,groups:x.usage||{},mask:x.mask,errors:Object.values(x.errors).slice(0,3)};
       return Response.json({stats,esenyurtYanit:fixed.filter(c=>Object.hasOwn(x.rows,c)).length,esenyurtHat:fixed.length,son6DakikaHat:coverage.six,son10DakikaHat:coverage.n,taramaAnindaGuncelGPS:fresh.size,eskiVeyaGecersizGPS:all.size-fresh.size,tekrar:x.retries||0,kaynak:x.source,hedef:x.target||fixed.length+rotating,turDakika:x.backup?null:Math.ceil(rest.length/rotating),sureSn:x.elapsed?Math.round(x.elapsed/1000):null,durum:x.backup?'Yedek tarama':x.progress?(Date.now()-x.minute*60000>90000?'Eksik tur':'Diğer gruplar bekleniyor'):Object.values(x.errors).includes('429')?'Servis sınırı':!Object.keys(x.rows).length?'Veri kaynağına erişilemiyor':Object.keys(x.rows).length<x.target?'Eksik tur':'Tur tamamlandı',zaman:new Date(x.minute*60000).toISOString(),yanit:Object.keys(x.rows).length,hata:Object.keys(x.errors).length,arac:Object.values(x.rows).reduce((n,a)=>n+a.length,0)},{headers});
     }
     const after=Number(u.searchParams.get('after')||Math.floor(Date.now()/60000)-11);
