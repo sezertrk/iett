@@ -1,4 +1,7 @@
-# İstanbul otobüs haritası
-GitHub Pages için main dalının kök dizinini seçin. Harita ve canlı veriler internet bağlantısı gerektirir. Seçili hatlar sayfa açıkken yaklaşık 10 saniyede bir sorgulanır. Cihaz kayıtları bu tarayıcıda 7 gün saklanır. Ortak güzergâhlarda deparı belirlenemeyen araçlar haritada görünür ancak sefer kaydı oluşturmaz.
+# İETT filo haritası
 
-Arşiv için sync.sh, Node 24 ve GitHub yazma erişimi gerekir. Çalışma saatleri garanti edilmez. Her turda 142A, 142, 142B ve 146 öncelikli olmak üzere 811 hat hedeflenir. Beş paralel görev birer saniye aralıklarla sorgu gönderir. İBB hız sınırı veya sekiz dakika sonunda yeni sorgular durur. Sonraki tur kaldığı yerden devam eder. archive dalındaki record.json herkese açıktır. Son 7 günün en yeni 7000 sefer kaydı görünür. Tarayıcı kayıtları yüklenmez.
+https://sezertrk.github.io/iett/
+
+Eşleştirme yükle ile JSON seçin. Dosyadaki eslesme_sozlugu veya araclar içindeki araç, hat ve güzergâh bilgileri sadece tarayıcıya kaydedilir. Dosyada bulunan eski GPS konumları kullanılmaz. Araç başka hatta geçtiğinde dosyayı yenileyin.
+
+Sunucu dakikada bir GetFiloAracKonum_json çağırır. Hat başına sorgu yapılmaz. Sunucu son başarılı görüntüyü saklar. Açık ve görünür sayfada eşleşen araçların son beş dakikadaki geçerli GPS noktaları değerlendirilir. Durak geçişleri bu cihazda tutulur. Bilgisayar kapalıyken kaçırılan geçişler hesaplanmaz.

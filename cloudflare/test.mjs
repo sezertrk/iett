@@ -1,88 +1,15 @@
-import {DatabaseSync} from 'node:sqlite';
+import {collect} from './worker.mjs';
 import assert from 'node:assert/strict';
-import desktop,{legacyWorker as app,scan,plan,stampWithZone,partition,fixed} from './worker.mjs';
-const conn=new DatabaseSync(':memory:');
-const DB={prepare(q){return {args:[],bind(...a){this.args=a;return this},run(){return conn.prepare(q).run(...this.args)},first(){return conn.prepare(q).get(...this.args)},all(){return {results:conn.prepare(q).all(...this.args)}}}},batch(stmts){return stmts.map(s=>s.all())}};
-const get=async path=>(await app.fetch(new Request('https://example.org/'+path),{DB})).json();
-assert.deepEqual(fixed,["146","142ES","142","144A","142A","147"]);
-const html=(await import('node:fs')).readFileSync(new URL('../index.html',import.meta.url),'utf8');
-assert.deepEqual(JSON.parse(html.match(/const priorityCodes=(\[.*?\]);/)[1]),["142","142A","144A","146","147"]);
-for(let i=0;i<100;i++)assert.deepEqual(plan(i),fixed);
-const m=Math.floor(Date.now()/60000);
-let count=0;
-globalThis.fetch=async()=>{count++;if(count===2)throw Error('timeout');return new Response('<GetHatOtoKonum_jsonResult>[]</GetHatOtoKonum_jsonResult>')};
-await scan(DB,m,1);
-assert.equal((await get('scans?after='+(m-1))).length,0);
-await scan(DB,m,0);
-await scan(DB,m,0);
-assert.equal((await get('status')).yanit,4);
-await scan(DB,m,2);
-const data=await get('status');
-assert.equal(data.yanit,6);
-assert.equal(data.tekrar,1);
-assert.equal(data.turDakika,1);
-assert.equal(data.esenyurtYanit,6);
-assert.deepEqual(data.stats.priorityStatus['146'],{fresh:0,reported:0});
-assert.ok(count<=48*4);
-assert.equal((await get('scans?after='+(m-1))).length,1);
-globalThis.fetch=async()=>new Response('',{status:429});
-await scan(DB,m+1,0);await scan(DB,m+1,1);await scan(DB,m+1,2);
-assert.equal((await get('status')).durum,'Servis sınırı');
-assert.equal((await get('status')).son10DakikaHat,6);
-
-assert.equal(Date.parse(stampWithZone('2026-12-16 05:59:54')),Date.parse('2026-12-16T02:59:54Z'));
-
-for(const cron of ['*/2 * * * *','1-59/2 * * * *'])assert.equal(partition(cron),1);
-for(const cron of ['0-29 * * * *','30-59 * * * *'])assert.equal(partition(cron),2);
-globalThis.fetch=async()=>Response.json([]);
-for(let i=2;i<12;i++)for(const g of [2,0,1])await scan(DB,m+i,g);
-assert.equal((await get('status')).son10DakikaHat,6);
-
-// Exercise the real signature check against a disposable test key.
-const {generateKeyPairSync,sign}=await import('node:crypto');
-const {readFileSync}=await import('node:fs');
-const pair=generateKeyPairSync('rsa',{modulusLength:2048});
-const pub=pair.publicKey.export({type:'spki',format:'der'}).toString('base64');
-const source=readFileSync(new URL('./worker.mjs',import.meta.url),'utf8')
- .replace(/^import lines .*$/m,'const lines='+JSON.stringify(['142A'])+';')
- .replace(/decode\('MIIB[^']+'\)/,"decode('"+pub+"')");
-const {legacyWorker:testApp}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
-const store=new DatabaseSync(':memory:');
-const testDB={prepare(sql){return {sql,args:[],all(){return testDB.batch([this])[0]},bind(...args){this.args=args;return this}}},batch(statements){return statements.map(({sql,args})=>{
- const stmt=store.prepare(sql); return stmt.columns().length?{results:stmt.all(...args),meta:{}}:{results:[],meta:stmt.run(...args)};
-})}};
-const send=async value=>{
- const body=JSON.stringify(value);
- const headers={'X-Collector-Signature':sign('sha256',Buffer.from(body),pair.privateKey).toString('base64')};
- return testApp.fetch(new Request('https://test/backup',{method:'POST',headers,body}),{DB:testDB});
+let calls=0,result;
+global.fetch=async(url,o)=>{
+ calls++;
+ assert.match(o.body,/GetFiloAracKonum_json/);
+ return new Response('<GetFiloAracKonum_jsonResult>[{"KapiNo":"A-001","Saat":"12:34:56","Enlem":41,"Boylam":29}]</GetFiloAracKonum_jsonResult>');
 };
-const minute=Math.floor(Date.now()/60000);
-const packet={minute,source:'alternate',rows:{'142A':[['X',null,new Date().toISOString(),41,29,null,1,'G']]},report:{state:'saved',fixes:1}};
-assert.equal((await (await send(packet)).json()).saved,true);
-assert.equal((await (await send(packet)).json()).saved,false);
-assert.equal((await send({...packet,minute:minute-5})).status,400);
-const stat=await (await testApp.fetch(new Request('https://test/status'),{DB:testDB})).json();
-assert.equal(stat.stats.drive.fixes,1);
-assert.equal(stat.taramaAnindaGuncelGPS,1);
-assert.deepEqual(stat.stats.priorityStatus['142A'],{fresh:1,reported:1});
-assert.equal(stat.stats.priorityStatus['142'],null);
-assert.equal((await send({...packet,rows:{},report:{state:'unreachable',fixes:0}})).status,200);
-assert.equal(store.prepare('select count(*) n from scans').get().n,1);
-// A timeout of the primary provider still leaves room for 47 fallback requests.
-for(const [i,code] of ['146','142','142A'].entries()){
-  const requests=[];
-  globalThis.fetch=async(url,opts)=>{
-    requests.push(url);
-    if(opts.body){
-      assert.ok(opts.body.includes('<HatKodu>'+code+'</HatKodu>'));
-      throw Error('timeout');
-    }
-    return Response.json([]);
-  };
-  await scan(DB,m+15,i);
-  assert.equal(requests.length,3);
-  assert.ok(requests[1].endsWith('/'+code+'/buses'));
-}
-await desktop.scheduled();
-assert.equal((await (await desktop.fetch(new Request('https://example.org/status'))).json()).active,false);
-assert.equal((await desktop.fetch(new Request('https://example.org/backup',{method:'POST'}))).status,410);
+let changes=1;
+const db={prepare(sql){return {bind(...args){result=args;return this},run(){return {meta:{changes}}}}}};
+await collect(db);
+assert.deepEqual(JSON.parse(result[1]),[['A-001','12:34:56',41,29]]);
+changes=0;
+await collect(db);
+assert.equal(calls,1);
