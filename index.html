@@ -3164,7 +3164,8 @@ function observed(code,bus,dir,gps,old){
   get('closeHealth').onclick=()=>health.close();
 
   function cloudData(scans){
-    if(!Array.isArray(scans)||!scans.length)throw Error();
+    if(!Array.isArray(scans))throw Error();
+    if(!scans.length)return {time:null,checked:[],rows:[],total:baseCount,fixes:0};
     const recent=new Map(),records=new Map(),checked=new Set(),lines=new Map();
     let fixes=0;
     for(const scan of scans){
@@ -3201,7 +3202,7 @@ function observed(code,bus,dir,gps,old){
       }
     }
     const lastReply=scans.findLast(scan=>Object.keys(scan.rows).length);
-    return {time:(lastReply||scans.at(-1)).minute*60000,checked:[...checked],rows:[...records.values()],total:baseCount,fixes};
+    return {attemptedAt:scans.at(-1).minute*60000,backup:!!lastReply?.backup,time:(lastReply||scans.at(-1)).minute*60000,checked:[...checked],rows:[...records.values()],total:baseCount,fixes};
   }
   const scanCache=new Map();
   function pollArchive(){
@@ -3232,7 +3233,11 @@ function observed(code,bus,dir,gps,old){
           if(!old||JSON.stringify(old.rows)!==JSON.stringify(scan.rows))changed=true;
           scanCache.set(scan.minute,scan);
         }
-        if(!changed){reading=false;return}
+        if(!changed){
+          reading=false;
+          if(journal.open&&cloud)get('logStatus').textContent=archiveStatus(Date.now());
+          return;
+        }
         snapshot=cloudData([...scanCache.values()].sort((a,b)=>a.minute-b.minute));readError=false;
 
       }catch(e){
@@ -3275,7 +3280,25 @@ function observed(code,bus,dir,gps,old){
   get('allSources').onclick=()=>sourceChoice(true,null,true);
   get('cloudTrips').onclick=()=>sourceChoice(true);
   get('deviceTrips').onclick=()=>sourceChoice(false);
-  function useLocalBackup(){return cloud && !driveData && (snapshot?.fallback||readError||snapshot?.checked.length===0||snapshot?.rows.length===0)}
+  function useLocalBackup(){
+    return cloud && !driveData && (snapshot?.fallback||(!snapshot&&readError));
+  }
+  function archiveStatus(now){
+    if(driveData)return 'Dosya · '+driveData.name+' · '+driveData.rows.filter(hasPassage).length+' sefer · Yenilemek için tekrar açın';
+    if(!cloud)return (storageOK?'Bu tarayıcıdaki kayıtlar · 7 gün':'Geçici kayıtlar · Depolama kapalı')+(liveEnabled?minuteNote:'');
+    if(useLocalBackup())return (workerURL?'Cloudflare arşivine':'GitHub arşivine')+' erişilemedi. Cihaz kayıtları gösteriliyor. Yeniden denenecek.';
+    if(!snapshot)return 'Arşiv yükleniyor…';
+    if(!snapshot.time)return readError?'Arşiv yenilenemedi. Yeniden denenecek.':'Cloudflare yanıt verdi. Son 30 dakika için tarama sonucu yok.';
+    const time=logDate.format(snapshot.time)+' '+logClock.format(snapshot.time);
+    if(!snapshot.checked.length&&!readError)return 'Son deneme '+time+' · Hat kaynaklarından yanıt alınamadı.';
+    const delayed=now-snapshot.time>(workerURL?180000:1200000);
+    const state=readError?'Arşiv yenilenemedi · Son yanıt':delayed?'Tarama gecikti · Son yanıt':
+      snapshot.attemptedAt>snapshot.time?'Son turda hat yanıtı yok · Son yanıt':
+      snapshot.backup?'Yedek tarama':'Son tarama';
+    const counts=(workerURL?'Son 30 dk · ':'')+snapshot.checked.length+'/'+(snapshot.total||baseCount)+' hat yanıt verdi';
+    const gps=snapshot.fixes?snapshot.fixes+' GPS · '+snapshot.rows.filter(hasPassage).length+' bulut seferi':'Güncel GPS yok';
+    return state+' '+time+' · '+counts+' · '+gps;
+  }
   // A depar shares the parent feed. Timetable availability and GPS coverage
   // are independent; a missing observation is not evidence of cancellation.
   const branchRequests=new Set(),directChecks=new Map(),branchVariants=new Map();
@@ -3471,10 +3494,7 @@ function observed(code,bus,dir,gps,old){
     get('cloudTrips').setAttribute('aria-pressed',String(cloud&&!combined));
     get('deviceTrips').setAttribute('aria-pressed',String(!cloud&&!driveData));get('driveOpen').setAttribute('aria-pressed',String(!!driveData));
     if(cloud)refreshArchive();
-    const status=driveData?'Dosya · '+driveData.name+' · '+driveData.rows.length+' kayıt · Yenilemek için tekrar açın':cloud?(snapshot?.fallback?'Cloudflare verisi bekleniyor · GitHub yedeği · ':'')+(readError?'Arşiv yenilenemedi · ':'')+(snapshot?
-      (snapshot.checked.length?'Son tarama ':'Kaynaklara ulaşılamadı · Son deneme ')+logDate.format(snapshot.time)+' '+logClock.format(snapshot.time)+' · '+snapshot.checked.length+'/'+(snapshot.total||28)+' hat yanıt verdi · '+(snapshot.started?Math.round((snapshot.time-snapshot.started)/1000)+' sn · ':'')+snapshot.fixes+' yeni GPS · '+snapshot.rows.filter(hasPassage).length+' bulut seferi'+(Date.now()-snapshot.time>(workerURL?180000:1200000)?' · Tarama gecikti':''):
-      reading?'Arşiv yükleniyor…':'Bu cihaz sekmesinde yerel kayıtları görebilirsiniz.'):(storageOK?'Bu tarayıcıdaki kayıtlar · 7 gün':'Geçici kayıtlar · Depolama kapalı');
-    get('logStatus').textContent=useLocalBackup()?'Cloudflare taraması kesildi. Bu cihazdaki kayıtlar gösteriliyor. Sonraki kontrolde tekrar denenecek.':status+(!cloud&&!driveData&&liveEnabled?minuteNote:'');
+    get('logStatus').textContent=archiveStatus(Date.now());
     const stats=get('logStats');
     stats.replaceChildren();
     const cloudView=cloud&&!useLocalBackup()&&!driveData;
