@@ -1319,13 +1319,15 @@ footer a { text-underline-offset: 2px; }
     </section>
   </main>
   <dialog id="health" aria-labelledby="healthTitle"><header><h2 id="healthTitle">Sistem istatistikleri</h2><button id="healthRefresh">Yenile</button><button id="closeHealth">Kapat</button></header>
-<h3>Supabase Free · iett-live</h3><p>811 hat · 265 depar · 6 öncelikli hat her 10 sn · Diğer hatlar yaklaşık 5 dk 50 sn arayla</p>
+<h3>Supabase · Geçici olarak durduruldu</h3><p>811 hatlık tarama ve kota ölçümü kapalı. Cloudflare 6 öncelikli hattı sorguluyor. GPS kaynağından yanıt gelmediğinde yeni sefer kaydı oluşmaz.</p>
+<div hidden><h3>Supabase Free · iett-live</h3><p>811 hat · 265 depar · 6 öncelikli hat her 10 sn · Diğer hatlar yaklaşık 5 dk 50 sn arayla</p>
 <p id="sbTime" role="status">Kullanım ölçümü bekleniyor…</p>
 <div class="quotaRow quotaHead"><span>Kaynak</span><span>Kullanım</span><span>Limit</span><span>Kalan</span></div>
 <div id="sbQuota"></div>
 <dl id="sbMetrics"></dl>
 <p>Veritabanı proje bazında ölçülür. Dosya alanı bu projedeki nesnelerin toplamıdır. 1 GB dosya kotası kuruluşta paylaşılır. MB değerleri ondalıktır.</p>
 <p>— işareti aylık kullanımın alınamadığını gösterir. Tarama PostgreSQL Cron ile çalışır ve Edge Functions çağrısı yapmaz. <a href="https://supabase.com/dashboard/org/qmiwqcjpobypftoynwjw/usage" target="_blank" rel="noopener noreferrer">Supabase kullanım raporunu aç ↗</a></p>
+</div>
 <h3>Cloudflare · Tarama</h3><dl id="cfHealth">Yükleniyor…</dl>
 <p id="cfReason" role="status"></p><h3>Cloudflare Free · Kota takibi</h3>
 <p id="quotaNote">Sayaçlar yükleniyor…</p>
@@ -1411,7 +1413,7 @@ footer a { text-underline-offset: 2px; }
       <details class="journal-help"><summary>GPS saatleri ve hesaplama yöntemi</summary>
         <p>Ardışık iki durak arasında 5 dakika ve üzeri uyarı üretir. GPS boşluğu varsa neden belirlenemez. İlk duraktan ayrılış, dosyadaki aynı güzergâh ve gün tipinin en yakın tarifesiyle karşılaştırılır. 5–10 dakika fark uyarı, 10 dakikanın üzeri belirgin sapma sayılır. Araç ile planlı sefer eşleşmesi kesin değildir.</p><p>İstanbul saati kullanılır. Gün, ilk gözlem tarihinde başlar. GPS durak yakınındaki konum saatidir. ≈ tahmin, — eksik kayıttır. Tam sefer için kalkış ve varış gözlemi, en az %80 durak kaydı ve en fazla 150 saniyelik veri aralığı gerekir.</p>
         <p>Uç değerler filtrelenmiş gruptaki sıralamayı gösterir. İki tahmine dayanan, 5 saniyeden kısa veya 60 dakikadan uzun aralıklar ile fiziksel olarak tutarsız hızlar elenir. Bekleme, rota dışı süre ve GPS kesintisi uyarısı 5 dakikadan başlar. Trafik yorumu aynı güzergâhta aynı durak çiftinden 15 dakika önce veya sonra geçen en az iki başka otobüsün GPS sürelerine dayanır. Doğrudan yol ölçümü değildir. Trafik veya seyrek sorgulama da bu sonuçlara yol açabilir.</p>
-        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Supabase 811 ana hattı tarar. 6 öncelikli hat 10 saniyede bir, diğer 805 hat 23’erli gruplarla yaklaşık 5 dk 50 sn içinde sorgulanır. Görünür sekmede haritada seçilen ve bugünün sefer filtresindeki ilk 5 hatla birlikte 142, 142A, 142ES, 144A, 146 ve 147 yaklaşık 6 saniyede bir sorgulanır. Tümü görünümü son 30 dakikada güncellenen bulut ve cihaz seferlerini birlikte gösterir. Durak geçişi olmayan kayıtlar listelenmez. Tarayıcı arka planda taramayı yavaşlatabilir. GitHub arşivi önceki kayıtları gösterir. Sunucu ayarından bağlanan Cloudflare son 30 dakikayı gösterir. Cloudflare aynı altı hattı dakikada bir hedefler. Deparlar ana hattın yanıtından ayrılır. Eksik GPS verisi seferin yapılmadığını göstermez. Cloudflare son 24 saati saklar. GitHub yedeği en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
+        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Supabase geçici olarak kapalı. Cloudflare 6 öncelikli hattı sorgular. Görünür sekmede haritada seçilen ve bugünün sefer filtresindeki ilk 5 hatla birlikte 142, 142A, 142ES, 144A, 146 ve 147 yaklaşık 6 saniyede bir sorgulanır. Tümü görünümü son 30 dakikada güncellenen bulut ve cihaz seferlerini birlikte gösterir. Durak geçişi olmayan kayıtlar listelenmez. Tarayıcı arka planda taramayı yavaşlatabilir. GitHub arşivi önceki kayıtları gösterir. Sunucu ayarından bağlanan Cloudflare son 30 dakikayı gösterir. Cloudflare aynı altı hattı dakikada bir hedefler. Deparlar ana hattın yanıtından ayrılır. Eksik GPS verisi seferin yapılmadığını göstermez. Cloudflare son 24 saati saklar. GitHub yedeği en fazla 7 gün ve 7.000 kayıt içerir. Bu cihazdaki kayıtlar ayrı tutulur. CSV açık sayfayı içerir.</p>
       </details>
         </aside>
       </div>
@@ -3160,9 +3162,10 @@ function observed(code,bus,dir,gps,old){
     }
   }
   setInterval(()=>{if(health.open&&!document.hidden&&!get('healthRefresh').disabled)quotaLive()},30000);
+  const supabaseEnabled=false;
   let sbBusy=false,sbLast='';
   async function sbUsage(){
-    if(sbBusy||!health.open||document.hidden)return;
+    if(!supabaseEnabled||sbBusy||!health.open||document.hidden)return;
     sbBusy=true;
     try{
       const r=await fetch('https://iemlfcanpqpvvwqmpqcx.supabase.co/rest/v1/rpc/iett_usage',{headers:{apikey:'sb_publishable_IgrJukUCOOpT_T8B1BI14g_cSHanziX'},cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(8000)});
@@ -3234,7 +3237,7 @@ function observed(code,bus,dir,gps,old){
       }
       const last=scans.at(-1),reply=scans.findLast(s=>Object.keys(s.rows).length)||last;
       return {supa:!!reply.at_ms,attemptedAt:last.at_ms||last.minute*60000,backup:!!reply.backup,
-        time:reply.at_ms||reply.minute*60000,checked:[...groups.keys()],rows,total:baseCount,fixes};
+        time:reply.at_ms||reply.minute*60000,checked:[...groups.keys()],rows,total:supabaseEnabled?baseCount:priorityCodes.length,fixes};
     }
     if(!Array.isArray(scans))throw Error();
     if(!scans.length)return {time:null,checked:[],rows:[],total:baseCount,fixes:0};
@@ -3296,18 +3299,19 @@ function observed(code,bus,dir,gps,old){
   setInterval(pollArchive,1000);
   document.addEventListener('visibilitychange',pollArchive);
   async function refreshArchive(){
-    if(reading || Date.now()-attempt<(workerURL?10000:60000))return;
+    if(reading || Date.now()-attempt<(workerURL?(supabaseEnabled?10000:30000):60000))return;
     reading=true;attempt=Date.now();const epoch=generation;
     try{
       if(workerURL){try{
         const start=Math.floor(attempt/60000)-30;
         // Recheck the last few minutes because signed GPS may arrive after an empty cron.
         let groups;
-        try{
+        if(supabaseEnabled){try{
           const data=await supaScans();
           if(epoch!==generation)return;
           groups=[data];if(data.length)supaCursor=data.at(-1).at_ms;
-        }catch{
+        }catch{}}
+        if(!groups){
         const cursor=Math.max(...[...scanCache.keys()].filter(Number.isInteger));
         const ranges=cursor>=start+18?[cursor-3]:[start,start+15];
         groups=await Promise.all(ranges.map(async after=>{
