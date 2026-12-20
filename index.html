@@ -3068,7 +3068,7 @@ function unusualLegs(t){
     if(u&&!validWorker(u)){alert('Geçerli bir workers.dev adresi girin.');return}
     workerURL=u;
     try{localStorage.setItem('iettWorker',u)}catch{}
-    scanCache.clear();snapshot=null;attempt=0;readError=false;generation++;reading=false;sourceChoice(true);
+    scanCache.clear();supaCursor=0;snapshot=null;attempt=0;readError=false;generation++;reading=false;sourceChoice(true);
   };
 function observed(code,bus,dir,gps,old){
   const branch=code+'_'+dir+'_BELIRSIZ';
@@ -3210,43 +3210,62 @@ function observed(code,bus,dir,gps,old){
       }
     }
     const lastReply=scans.findLast(scan=>Object.keys(scan.rows).length);
-    return {attemptedAt:scans.at(-1).minute*60000,backup:!!lastReply?.backup,time:(lastReply||scans.at(-1)).minute*60000,checked:[...checked],rows:[...records.values()],total:baseCount,fixes};
+    return {supa:!!lastReply?.at_ms,attemptedAt:scans.at(-1).at_ms||scans.at(-1).minute*60000,backup:!!lastReply?.backup,time:lastReply?.at_ms||(lastReply||scans.at(-1)).minute*60000,checked:[...checked],rows:[...records.values()],total:workerURL?6:baseCount,fixes};
   }
   const scanCache=new Map();
+  let supaCursor=0;
+  async function supaScans(){
+    const res=await fetch('https://iemlfcanpqpvvwqmpqcx.supabase.co/rest/v1/rpc/iett_recent?after_ms='+Math.max(0,supaCursor-1500),{
+      headers:{apikey:'sb_publishable_IgrJukUCOOpT_T8B1BI14g_cSHanziX'},credentials:'omit',signal:AbortSignal.timeout(5000),cache:'no-store'
+    });
+    if(!res.ok)throw Error('Supabase');
+    const scans=await res.json();
+    const latest=scans.at(-1);
+    if(!latest||latest.at_ms<Date.now()-45000||Object.keys(latest.rows).length<6)throw Error('Eksik tur');
+    return scans;
+  }
   function pollArchive(){
     if(journal.open && cloud && !document.hidden)refreshArchive();
   }
   setInterval(pollArchive,1000);
   document.addEventListener('visibilitychange',pollArchive);
   async function refreshArchive(){
-    if(reading || Date.now()-attempt<(workerURL?15000:60000))return;
+    if(reading || Date.now()-attempt<(workerURL?10000:60000))return;
     reading=true;attempt=Date.now();const epoch=generation;
     try{
       if(workerURL){try{
         const start=Math.floor(attempt/60000)-30;
         // Recheck the last few minutes because signed GPS may arrive after an empty cron.
-        const cursor=Math.max(...scanCache.keys());
+        let groups;
+        try{
+          const data=await supaScans();
+          if(epoch!==generation)return;
+          groups=[data];supaCursor=data.at(-1).at_ms;
+        }catch{
+        const cursor=Math.max(...[...scanCache.keys()].filter(Number.isInteger));
         const ranges=cursor>=start+18?[cursor-3]:[start,start+15];
-        const groups=await Promise.all(ranges.map(async after=>{
+        groups=await Promise.all(ranges.map(async after=>{
           const r=await fetch(workerURL+'/scans?after='+after+'&tick='+Math.floor(attempt/15000),{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
           if(!r.ok)throw Error();
           return (await r.json()).filter(x=>x.minute>after&&x.minute<=after+15&&x.minute<=start+30);
         }));
+        }
         if(epoch!==generation)return;
 
         let changed=!snapshot||readError||snapshot.fallback;
         for(const minute of scanCache.keys())if(minute<=start){scanCache.delete(minute);changed=true}
         for(const scan of groups.flat()){
-          const old=scanCache.get(scan.minute);
+          const key=scan.at_ms?scan.at_ms/60000+1e-7:scan.minute;
+          const old=scanCache.get(key);
           if(!old||JSON.stringify(old.rows)!==JSON.stringify(scan.rows))changed=true;
-          scanCache.set(scan.minute,scan);
+          scanCache.set(key,scan);
         }
         if(!changed){
           reading=false;
           if(journal.open&&cloud)get('logStatus').textContent=archiveStatus(Date.now());
           return;
         }
-        snapshot=cloudData([...scanCache.values()].sort((a,b)=>a.minute-b.minute));readError=false;
+        snapshot=cloudData([...scanCache.values()].sort((a,b)=>(a.at_ms||a.minute*60000)-(b.at_ms||b.minute*60000)));readError=false;
 
       }catch(e){
         if(epoch!==generation)return;
@@ -3302,7 +3321,7 @@ function observed(code,bus,dir,gps,old){
     const delayed=now-snapshot.time>(workerURL?180000:1200000);
     const state=readError?'Arşiv yenilenemedi · Son yanıt':delayed?'Tarama gecikti · Son yanıt':
       snapshot.attemptedAt>snapshot.time?'Son turda hat yanıtı yok · Son yanıt':
-      snapshot.backup?'Yedek tarama':'Son tarama';
+      snapshot.supa?'Supabase · 10 sn':snapshot.backup?'Yedek tarama':'Son tarama';
     const counts=(workerURL?'Son 30 dk · ':'')+snapshot.checked.length+'/'+(snapshot.total||baseCount)+' hat yanıt verdi';
     const gps=snapshot.fixes?snapshot.fixes+' GPS · '+snapshot.rows.filter(hasPassage).length+' bulut seferi':'Güncel GPS yok';
     if(snapshot.attemptedAt>snapshot.time&&!readError)return 'Bulut · '+logClock.format(snapshot.attemptedAt)+' · Kaynak yanıt vermedi · Son yanıt '+logClock.format(snapshot.time);
@@ -3340,7 +3359,7 @@ function observed(code,bus,dir,gps,old){
       .then(rows=>{
         scheduleCache.set(base,{at:Date.now(),rows});
         if(workerURL&&snapshot&&!snapshot.fallback&&scanCache.size&&snapshot.checked.includes(base)){
-          snapshot=cloudData([...scanCache.values()].sort((a,b)=>a.minute-b.minute));
+          snapshot=cloudData([...scanCache.values()].sort((a,b)=>(a.at_ms||a.minute*60000)-(b.at_ms||b.minute*60000)));
         }
       })
       .catch(()=>scheduleCache.set(base,{at:Date.now(),failed:true,rows:cached?.rows}))
@@ -3498,7 +3517,7 @@ function observed(code,bus,dir,gps,old){
     if(page>0&&!result.rows.length){page=Math.max(0,Math.ceil(result.total/result.size)-1);result=localRecords(p,source)}
     shownTrips=result.rows;
     const total=result.total;
-    get('cloudTrips').textContent=workerURL?'Cloudflare · 30 dk':'GitHub arşivi';
+    get('cloudTrips').textContent=workerURL?'Bulut · 30 dk':'GitHub arşivi';
     get('allSources').setAttribute('aria-pressed',String(combined));
     get('cloudTrips').setAttribute('aria-pressed',String(cloud&&!combined));
     get('deviceTrips').setAttribute('aria-pressed',String(!cloud&&!driveData));get('driveOpen').setAttribute('aria-pressed',String(!!driveData));
@@ -4021,7 +4040,7 @@ function observed(code,bus,dir,gps,old){
     try{
       const x=await getJSON(workerURL+'/status');
       const d=x.stats?.drive;
-      get('serverStep').textContent='Bulut · '+logClock.format(Date.parse(x.zaman))+' · '+x.yanit+'/'+x.hedef+' yanıt · '+x.taramaAnindaGuncelGPS+' güncel GPS'+
+      get('serverStep').textContent=(supaCursor?'Supabase · '+logClock.format(supaCursor)+(Date.now()-supaCursor>45000?' · Gecikti':' · 6/6')+'\n':'')+'Cloudflare · '+logClock.format(Date.parse(x.zaman))+' · '+x.yanit+'/'+x.hedef+' yanıt · '+x.taramaAnindaGuncelGPS+' güncel GPS'+
         (d?.state==='unreachable'?'\nDrive · Kaynağa erişilemedi':d?.state==='saved'?'\nDrive · '+d.fixes+' yeni GPS':'');
     }catch{get('serverStep').textContent='Bulut durumuna erişilemedi'}
   }
