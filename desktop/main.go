@@ -23,14 +23,11 @@ import (
 //go:embed index.html
 var page []byte
 
-//go:embed lines.json
-var catalog []byte
-
 const host = "127.0.0.1:17842"
 const address = "http://" + host
 
 var tz = time.FixedZone("TR", 10800)
-var client = &http.Client{Timeout: 10 * time.Second}
+var client = &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 type Point [6]any
 type Scan struct {
@@ -39,22 +36,24 @@ type Scan struct {
 	Rows   map[string][]Point `json:"rows"`
 }
 type Status struct {
-	OK, Errors, New, Lines, Priority int
-	Last                             int64
-	Retry                            int64
-	Error, Disk                      string
+	OK, Errors, New, Lines, Used int
+	Next                         int64
+	NextLine                     string
+	Last                         int64
+	Retry                        int64
+	Error, Disk                  string
 }
 
 var mu sync.Mutex
 var stats Status
-var lines []string
+
 var allowed = map[string]bool{}
-var fixed = []string{"142", "142A", "142ES", "144A", "146", "147"}
-var focus = map[string]time.Time{}
+var fixed = []string{"142", "142A", "144A", "146", "147"}
+
 var latest = map[string]Scan{}
 var history []Scan
 var dir string
-var pause time.Time
+var budget Budget
 
 func query(code string) ([]Point, error) {
 	body := `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><GetHatOtoKonum_json xmlns="http://tempuri.org/"><HatKodu>` + code + `</HatKodu></GetHatOtoKonum_json></soap:Body></soap:Envelope>`
@@ -107,158 +106,157 @@ func restore() {
 		for scanner.Scan() {
 			var s Scan
 			if json.Unmarshal(scanner.Bytes(), &s) == nil && s.At > time.Now().UnixMilli()-1800000 {
-				history = append(history, s)
+				for c := range s.Rows {
+					if !allowed[c] {
+						delete(s.Rows, c)
+					}
+				}
+				if len(s.Rows) > 0 {
+					history = append(history, s)
+				}
 			}
 		}
 		f.Close()
 	}
 }
+
+const interval int64 = 36000
+
+type Budget struct {
+	Times   []int64
+	Index   int
+	Blocked int64
+}
+
+func (b *Budget) trim(now int64) {
+	for len(b.Times) > 0 && b.Times[0] <= now-3600000 {
+		b.Times = b.Times[1:]
+	}
+}
+func (b Budget) due(now int64) int64 {
+	next := max(now, b.Blocked)
+	if n := len(b.Times); n > 0 {
+		next = max(next, b.Times[n-1]+interval)
+		if n >= 100 {
+			next = max(next, b.Times[n-100]+3600000)
+		}
+	}
+	return next
+}
+func quotaFile() string { return filepath.Join(dir, "saatlik-kota.json") }
+func loadBudget() error {
+	raw, e := os.ReadFile(quotaFile())
+	if os.IsNotExist(e) {
+		return nil
+	}
+	if e != nil {
+		return e
+	}
+	var b Budget
+	if json.Unmarshal(raw, &b) != nil || b.Index < 0 || b.Index >= len(fixed) {
+		return fmt.Errorf("Kota dosyası okunamadı")
+	}
+	budget = b
+	return nil
+}
+func (b Budget) save() error {
+	raw, e := json.Marshal(b)
+	if e != nil {
+		return e
+	}
+	path := quotaFile()
+	if e = os.WriteFile(path+".tmp", raw, 0600); e != nil {
+		return e
+	}
+	return os.Rename(path+".tmp", path)
+}
+func (b *Budget) reserve(now int64) (string, error) {
+	b.trim(now)
+	if b.due(now) > now {
+		return "", nil
+	}
+	c := fixed[b.Index]
+	next := *b
+	next.Index = (next.Index + 1) % len(fixed)
+	next.Times = append(next.Times, now)
+	if e := next.save(); e != nil {
+		return "", e
+	}
+	*b = next
+	return c, nil
+}
 func loop() {
-	jobs := make(chan string, 8)
-	type result struct {
-		code string
-		rows []Point
-		err  error
-	}
-	done := make(chan result, 10)
-	for i := 0; i < 8; i++ {
-		go func() {
-			for c := range jobs {
-				rows, e := query(c)
-				done <- result{c, rows, e}
-			}
-		}()
-	}
-	next := map[string]time.Time{}
-	busy := map[string]bool{}
 	last := map[string]string{}
 	seen := map[string]bool{}
-	cursor := 0
-	fail := 0
-	hot := 0
-	backoff := time.Minute
-	tick := time.NewTicker(450 * time.Millisecond)
-	flush := time.NewTicker(time.Second)
-	updates := map[string][]Point{}
+	for _, s := range history {
+		for _, rows := range s.Rows {
+			for _, p := range rows {
+				last[fmt.Sprint(p[0], "/", p[1])] = fmt.Sprint(p[2])
+			}
+		}
+	}
 	for {
-		select {
-		case now := <-tick.C:
-			if now.Before(pause) || len(jobs) > 0 {
-				continue
+		mu.Lock()
+		now := time.Now().UnixMilli()
+		code, e := budget.reserve(now)
+		wait := budget.due(now) - now
+		if e != nil {
+			stats.Disk = e.Error()
+			wait = 30000
+		}
+		mu.Unlock()
+		if code == "" {
+			time.Sleep(time.Duration(wait) * time.Millisecond)
+			continue
+		}
+		rows, err := query(code)
+		t := time.Now()
+		mu.Lock()
+		if err != nil {
+			stats.Errors++
+			stats.Error = code + " · " + err.Error()
+			if strings.Contains(stats.Error, "sorgu sınırı") || strings.Contains(stats.Error, "HTTP 403") {
+				budget.Blocked = t.Add(time.Hour).UnixMilli()
+				if e := budget.save(); e != nil {
+					stats.Disk = e.Error()
+				}
+				fmt.Println("Bekleme:", t.Add(time.Hour).Format("15:04:05"))
 			}
-			mu.Lock()
-			fast := append([]string{}, fixed...)
-			for c, t := range focus {
-				if now.After(t) {
-					delete(focus, c)
-				} else {
-					fast = append(fast, c)
+			fmt.Println(stats.Error)
+		} else {
+			stats.OK++
+			stats.Last = t.UnixMilli()
+			seen[code] = true
+			stats.Lines = len(seen)
+			latest[code] = Scan{At: stats.Last, Rows: map[string][]Point{code: rows}}
+			fresh := []Point{}
+			for _, p := range rows {
+				k := fmt.Sprint(p[0], "/", p[1])
+				ts := fmt.Sprint(p[2])
+				if ts <= last[k] {
+					continue
 				}
+				last[k] = ts
+				stats.New++
+				fresh = append(fresh, p)
 			}
-			mu.Unlock()
-			priority := map[string]bool{}
-			pick := ""
-			for _, c := range fast {
-				priority[c] = true
-				if !busy[c] && !now.Before(next[c]) && (pick == "" || next[c].Before(next[pick])) {
-					pick = c
-				}
-			}
-			if pick == "" || hot >= 2 {
-				for n := 0; n < len(lines); n++ {
-					c := lines[cursor]
-					cursor = (cursor + 1) % len(lines)
-					if !priority[c] && !busy[c] && now.After(next[c]) {
-						pick = c
-						break
-					}
-				}
-			}
-			if pick != "" {
-				if priority[pick] {
-					hot++
-				} else {
-					hot = 0
-				}
-				busy[pick] = true
-				next[pick] = now.Add(6 * time.Second)
-				jobs <- pick
-			}
-		case r := <-done:
-			delete(busy, r.code)
-			now := time.Now()
-			mu.Lock()
-			if r.err != nil {
-				stats.Errors++
-				stats.Error = r.code + " · " + r.err.Error()
-				fail++
-				if strings.Contains(stats.Error, "sorgu sınırı") || strings.Contains(stats.Error, "HTTP 403") {
-					if !pause.After(now) {
-						pause = now.Add(backoff)
-						if backoff < 8*time.Minute {
-							backoff *= 2
-						}
-						tick.Reset(900 * time.Millisecond)
-						fmt.Println("Bekleme:", pause.Format("15:04:05"))
-					}
-				} else if fail >= 12 {
-					pause = now.Add(30 * time.Second)
-					fail = 0
-				}
-				if stats.Errors < 4 {
-					fmt.Println(stats.Error)
-				}
-			} else {
-				fail = 0
-				stats.OK++
-				if stats.OK%500 == 0 {
-					backoff = time.Minute
-					tick.Reset(450 * time.Millisecond)
-				}
-				stats.Last = now.UnixMilli()
-				seen[r.code] = true
-				stats.Lines = len(seen)
-				latest[r.code] = Scan{At: stats.Last, Rows: map[string][]Point{r.code: r.rows}}
-				updates[r.code] = []Point{}
-				for _, p := range r.rows {
-					k := fmt.Sprint(p[0], "/", p[1])
-					ts := fmt.Sprint(p[2])
-					if ts <= last[k] {
-						continue
-					}
-					last[k] = ts
-					stats.New++
-					updates[r.code] = append(updates[r.code], p)
-				}
-				if stats.OK <= 6 || stats.OK%100 == 0 {
-					fmt.Printf("%s | %d/811 hat | %d yeni GPS | %d hata\n", now.Format("15:04:05"), stats.Lines, stats.New, stats.Errors)
-				}
-			}
-			mu.Unlock()
-		case now := <-flush.C:
-			if len(updates) == 0 {
-				continue
-			}
-			s := Scan{now.UnixMilli(), now.Unix() / 60, updates}
-			updates = map[string][]Point{}
-			mu.Lock()
+			s := Scan{t.UnixMilli(), t.Unix() / 60, map[string][]Point{code: fresh}}
 			history = append(history, s)
 			for len(history) > 0 && history[0].At < s.At-1800000 {
 				history[0] = Scan{}
 				history = history[1:]
 			}
-			mu.Unlock()
-			f, e := os.OpenFile(filename(now), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+			f, e := os.OpenFile(filename(t), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 			if e == nil {
 				e = json.NewEncoder(f).Encode(s)
 				f.Close()
 			}
 			if e != nil {
-				mu.Lock()
 				stats.Disk = e.Error()
-				mu.Unlock()
 			}
 		}
+		fmt.Printf("%s | %s | %d/100 sorgu | %d yeni GPS | Siradaki: %s %s\n", t.Format("15:04:05"), code, len(budget.Times), stats.New, fixed[budget.Index], time.UnixMilli(budget.due(t.UnixMilli())).Format("15:04:05"))
+		mu.Unlock()
 	}
 }
 func serve(w http.ResponseWriter, r *http.Request) {
@@ -282,8 +280,12 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	var data any
 	switch r.URL.Path {
 	case "/status":
-		stats.Retry = pause.UnixMilli()
-		stats.Priority = len(focus)
+		now := time.Now().UnixMilli()
+		budget.trim(now)
+		stats.Used = len(budget.Times)
+		stats.Retry = budget.Blocked
+		stats.Next = budget.due(now)
+		stats.NextLine = fixed[budget.Index]
 		data = stats
 	case "/recent":
 		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
@@ -301,11 +303,8 @@ func serve(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		if _, ok := focus[c]; ok || len(focus) < 16 {
-			focus[c] = time.Now().Add(12 * time.Second)
-		}
 		s := latest[c]
-		if s.At < time.Now().UnixMilli()-60000 {
+		if s.At < time.Now().UnixMilli()-240000 {
 			mu.Unlock()
 			http.Error(w, "pending", 503)
 			return
@@ -320,13 +319,8 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(data)
 }
 func main() {
-	if json.Unmarshal(catalog, &lines) != nil || len(lines) != 811 {
-		panic("Hat listesi okunamadı")
-	}
-	for _, c := range lines {
-		if c != "" {
-			allowed[c] = true
-		}
+	for _, c := range fixed {
+		allowed[c] = true
 	}
 	root, err := os.UserConfigDir()
 	if err != nil {
@@ -344,6 +338,12 @@ func main() {
 	}
 	fmt.Println("IETT | " + address + " | Durdurmak icin pencereyi kapatin.\nKayitlar: " + dir)
 	restore()
+	if err = loadBudget(); err != nil {
+		fmt.Println(err)
+		time.Sleep(30 * time.Second)
+		return
+	}
+	fmt.Println("142 | 142A | 144A | 146 | 147 : 36 saniyede 1 sorgu, saatte en fazla 100.")
 	go loop()
 	if runtime.GOOS == "windows" {
 		exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", address).Start()

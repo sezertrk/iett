@@ -14,12 +14,15 @@ Sefer kayıtları paneli son 30 dakikayı işler. CSV için paneldeki indirme d�
 Tarayıcı geçmişi aynı bilgisayar ve tarayıcı profilindeki yerel harita kayıtlarıdır.
 Buluta kayıt gönderilmez. Harita karoları internetten alınır. Tarifeler dosyaya gömülüdür.
 
-Öncelik 142, 142A, 142ES, 144A, 146, 147 ile seçilen hatlardadır.
-811 ana hat sırayla sorgulanır. Depar eşleştirmesi İBB güzergâh kodunu kullanır.
-İBB sınır bildirirse program bekler. Sonraki deneme zamanını İstatistikler'de görebilirsiniz.
-Her durak geçişi garanti edilemez.
+Yalnız 142, 142A, 144A, 146 ve 147 taranır. Harita seçimi ek istek başlatmaz.
+Her 36 saniyede bir sıradaki hat sorgulanır. Hat başına hedef saatte 20 istektir.
+İlk geçişte eski programı kapatın. Eski program son bir saat içinde çalıştıysa
+son isteğinden itibaren 60 dakika bekleyin. Sonraki açılışlarda bu sürüm kendi
+sayacını ve sırasını saatlik-kota.json dosyasından yükler. Başka uygulamaların
+kullandığı hakları göremez. Hatalı denemeler de sayılır. İBB sınır bildirirse
+program bir saat bekler. 3 dakikalık aralıkta bazı durak geçişleri kaçabilir.
 
 ## Kaynaktan derleme (Go 1.27, Bash, depo kökünde)
 
-    cp index.html cloudflare/lines.json desktop/
+    cp index.html desktop/
     GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o IETT.exe desktop/main.go

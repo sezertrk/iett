@@ -6,7 +6,7 @@ const DB={prepare(q){return {args:[],bind(...a){this.args=a;return this},run(){r
 const get=async path=>(await app.fetch(new Request('https://example.org/'+path),{DB})).json();
 assert.deepEqual(fixed,["146","142ES","142","144A","142A","147"]);
 const html=(await import('node:fs')).readFileSync(new URL('../index.html',import.meta.url),'utf8');
-assert.deepEqual(JSON.parse(html.match(/const priorityCodes=(\[.*?\]);/)[1]),fixed);
+assert.deepEqual(JSON.parse(html.match(/const priorityCodes=(\[.*?\]);/)[1]),["142","142A","144A","146","147"]);
 for(let i=0;i<100;i++)assert.deepEqual(plan(i),fixed);
 const m=Math.floor(Date.now()/60000);
 let count=0;

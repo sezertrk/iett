@@ -1319,7 +1319,7 @@ footer a { text-underline-offset: 2px; }
     </section>
   </main>
   <dialog id="health" aria-labelledby="healthTitle"><header><h2 id="healthTitle">Sistem istatistikleri</h2><button id="healthRefresh">Yenile</button><button id="closeHealth">Kapat</button></header>
-<h3>Yerel İETT taraması</h3><dl id="pcStats"></dl><p id="pcNote"></p><p>Program açıkken 811 hat sırayla sorgulanır. 6 öncelikli hat ve seçilen hatlar için hedef 6 saniyedir. Yoğunluk ve İBB sınırları süreyi uzatabilir. GPS zamanı İBB tarafından belirlenir. Kayıtlar %APPDATA%\IETT-Yerel\GPS klasöründe tutulur. Taramayı durdurmak için program penceresini kapatın.</p></dialog>
+<h3>Yerel İETT taraması</h3><dl id="pcStats"></dl><p id="pcNote"></p><p>Yalnız 142, 142A, 144A, 146 ve 147 taranır. 36 saniyede bir istek, hat başına 3 dakikada bir kontrol. Kota son 60 dakikadaki yerel denemeleri sayar. Yoğunluk ve İBB sınırları süreyi uzatabilir. GPS zamanı İBB tarafından belirlenir. Kayıtlar %APPDATA%\IETT-Yerel\GPS klasöründe tutulur. Taramayı durdurmak için program penceresini kapatın.</p></dialog>
 <dialog id="journal" aria-labelledby="journalTitle">
     <div class="journal-wrap">
       <div class="journal-top">
@@ -1347,8 +1347,8 @@ footer a { text-underline-offset: 2px; }
         </section>
         <aside id="logRail" aria-label="Sefer seçenekleri">
       <div class="view-bar">
-        <section id="sweep"><b>Canlı tarama · Bu cihaz</b>
-<progress id="sweepMeter" max="6" value="0"></progress>
+        <section id="sweep"><b>5 hat · Her 36 sn</b>
+<progress id="sweepMeter" max="5" value="0"></progress>
 <div id="sweepStep">İlk tur bekleniyor</div><div id="sweepLines"></div><div id="serverStep"></div></section>
 <h3>Veri kaynağı</h3><button id="allSources" aria-pressed="true">Bilgisayarım · 30 dk</button><button id="cloudTrips" aria-pressed="false">GitHub arşivi</button>
         <button id="workerSetup">Sunucu ayarı</button>
@@ -2623,7 +2623,7 @@ const IettStreetMap = (() => {
   get('download').removeAttribute('download');if(pc)get('download').style.display='none';
   if(!pc){
     get('liveToggle').style.display='none';
-    document.querySelector('h1 + p').textContent='Yerel GPS için Windows paketini açın';
+    document.querySelector('h1 + p').textContent='5 hat · Yerel GPS için Windows paketini açın';
   }
   async function pcGet(path){
     if(!pc)throw Error('Yerel program gerekli');
@@ -3075,7 +3075,7 @@ function observed(code,bus,dir,gps,old){
     if(!pc){note.textContent='Windows paketini indirip İETT programını çalıştırın.';return}
     try{
       const x=await pcGet('/status');
-      metricsBox('pcStats',[['Yanıt veren hat',x.Lines+' / 811'],['Başarılı istek',x.OK],['Yeni GPS',x.New],['Hatalı istek',x.Errors],['Son yanıt',x.Last?logClock.format(x.Last):'Bekleniyor']]);
+      metricsBox('pcStats',[['Son 60 dk · istek',x.Used+' / 100'],['Kalan hak',100-x.Used],['Sıradaki hat',x.NextLine+' · '+logClock.format(x.Next)],['Yanıt veren hat',x.Lines+' / 5'],['Başarılı istek',x.OK],['Yeni GPS',x.New],['Hatalı istek',x.Errors],['Son yanıt',x.Last?logClock.format(x.Last):'Bekleniyor']]);
       note.textContent=x.Retry>Date.now()?'İBB beklemede · Yeni deneme '+logClock.format(x.Retry):x.Disk?'Dosya hatası · '+x.Disk:x.Error?'Son bağlantı hatası · '+x.Error:'İBB · Bu bilgisayar';
     }catch{note.textContent='Yerel programa ulaşılamıyor.'}
   }
@@ -3107,10 +3107,10 @@ function observed(code,bus,dir,gps,old){
       }
       const last=scans.at(-1),reply=scans.findLast(s=>Object.keys(s.rows).length)||last;
       return {supa:!!reply.at_ms,attemptedAt:last.at_ms||last.minute*60000,backup:!!reply.backup,
-        time:reply.at_ms||reply.minute*60000,checked:[...groups.keys()],rows,total:baseCount,fixes};
+        time:reply.at_ms||reply.minute*60000,checked:[...groups.keys()],rows,total:5,fixes};
     }
     if(!Array.isArray(scans))throw Error();
-    if(!scans.length)return {time:null,checked:[],rows:[],total:baseCount,fixes:0};
+    if(!scans.length)return {time:null,checked:[],rows:[],total:5,fixes:0};
     const recent=new Map(),records=new Map(),checked=new Set(),lines=new Map();
     let fixes=0;
     for(const scan of scans){
@@ -3148,7 +3148,7 @@ function observed(code,bus,dir,gps,old){
       }
     }
     const lastReply=scans.findLast(scan=>Object.keys(scan.rows).length);
-    return {supa:!!lastReply?.at_ms,attemptedAt:scans.at(-1).at_ms||scans.at(-1).minute*60000,backup:!!lastReply?.backup,time:lastReply?.at_ms||(lastReply||scans.at(-1)).minute*60000,checked:[...checked],rows:[...records.values()],total:baseCount,fixes};
+    return {supa:!!lastReply?.at_ms,attemptedAt:scans.at(-1).at_ms||scans.at(-1).minute*60000,backup:!!lastReply?.backup,time:lastReply?.at_ms||(lastReply||scans.at(-1)).minute*60000,checked:[...checked],rows:[...records.values()],total:5,fixes};
   }
   const scanCache=new Map();
   let cursorMs=0;
@@ -3209,7 +3209,7 @@ function observed(code,bus,dir,gps,old){
     const state=readError?'Arşiv yenilenemedi · Son yanıt':delayed?'Tarama gecikti · Son yanıt':
       snapshot.attemptedAt>snapshot.time?'Son turda hat yanıtı yok · Son yanıt':
       snapshot.supa?'Bilgisayarım':snapshot.backup?'Yedek tarama':'Son tarama';
-    const counts=(workerURL?'Son 30 dk · ':'')+snapshot.checked.length+'/'+(snapshot.total||baseCount)+' hat yanıt verdi';
+    const counts=(workerURL?'Son 30 dk · ':'')+snapshot.checked.length+'/'+(snapshot.total||5)+' hat yanıt verdi';
     const gps=snapshot.fixes?snapshot.fixes+' GPS · '+snapshot.rows.filter(hasPassage).length+' yerel sefer':'Güncel GPS yok';
     if(snapshot.attemptedAt>snapshot.time&&!readError)return 'Yerel · '+logClock.format(snapshot.attemptedAt)+' · Kaynak yanıt vermedi · Son yanıt '+logClock.format(snapshot.time);
     return state+' '+time+' · '+counts+' · '+gps;
@@ -3298,7 +3298,7 @@ function observed(code,bus,dir,gps,old){
       const key=t=>t.code+'/'+t.bus.replace(/[\s-]/g,'').toUpperCase();
       records.forEach((t,i)=>{const k=key(t);if(!byVehicle.has(k))byVehicle.set(k,[]);byVehicle.get(k).push(i)});
       for(const raw of book.values()){
-        if(raw.last<cutoff)continue;
+        if(raw.last<cutoff||!priorityCodes.includes(raw.code))continue;
         const t=displayRecord(raw);
         if(!hasPassage(t))continue;
         const indexes=byVehicle.get(key(t))||[];
@@ -3337,7 +3337,7 @@ function observed(code,bus,dir,gps,old){
       else if(activeCloud&&p.day&&p.day!==pageDay(Date.now())&&!last)lines.push('Seçilen gün 30 dk kapsamı dışında. Kaydedilmiş dosyayı açın.');
       else if(cloud&&!snapshot&&reading)lines.push('Tarama sonuçları yükleniyor…');
       else if(activeCloud&&!last)lines.push('Son 30 dk içinde '+base+' için tarama yanıtı yok.');
-      else if(activeCloud&&last&&Date.now()-(last.at_ms||last.minute*60000)>(priorityCodes.includes(base)?180000:420000))lines.push('Ana hattın taraması gecikti.');
+      else if(activeCloud&&last&&Date.now()-(last.at_ms||last.minute*60000)>(priorityCodes.includes(base)?240000:420000))lines.push('Ana hattın taraması gecikti.');
       else if(activeCloud&&last&&!last.rows[base].length)lines.push('Ana hat son sorguda araç bildirmedi.');
       else if(activeCloud&&last&&matches.length===0)lines.push('Geçerli GPS alınamadı.');
       else if(matches.some(t=>(branchLabels[t.branch]||t.route)===code))lines.push('GPS var, henüz durak geçişi yok.');
@@ -3364,10 +3364,10 @@ function observed(code,bus,dir,gps,old){
       box.append(make('small',info.plan.source+(weekdays?' · Yalnız hafta içi':'')+' · '+branchRoutes(routeByCode.get(info.code)).map(v=>v[7]).join(' / ')));
     }
     for(const line of info.lines)box.append(make('small',line));
-    if(info.canCheck){
-      const action=make('button',info.base+' şimdi tara');
+    if(info.canCheck&&priorityCodes.includes(info.base)){
+      const action=make('button',info.base+' son veriyi göster');
       action.type='button';action.disabled=!!info.pending;
-      action.title='Ana hattı sorgula ve eşleşen araçları bu cihaza kaydet';
+      action.title='Son yerel kaydı oku';
       action.onclick=()=>checkParent(info.base);
       box.append(action);
     }
@@ -3918,7 +3918,7 @@ function observed(code,bus,dir,gps,old){
     if (streetsEnabled) setStreets(true);
   });
   setInterval(refreshVehicles, pollInterval);
-  const priorityCodes=["146","142ES","142","144A","142A","147"];
+  const priorityCodes=["142","142A","144A","146","147"];
   const districtCodes=["142A","146","142","142B","HT29","ES1","142ES","ES4","429A","ES2","144A","ES3","76D","142E","147","146F","142T","HS2","144","HT18","418","144H","144M","146A","34G","34C","34BZ","34B","142F","MK15","MR51","E-59","144B","142K","HT48","76G","76BA","401","303A","145M","144K","E-58","E-57","76TM","76","448","401T","400A","145T","BM6","BM5","458","BM7","146T","145","BM8","BM4","HT19","76GM"];
   const esenyurt=new Set(districtCodes);
   let districtChecked=0,districtAt=0;
@@ -3927,12 +3927,11 @@ function observed(code,bus,dir,gps,old){
   const sweepResults=new Map();
   async function showSweep(){
     if(!journal.open||document.hidden)return;
-    if(!minuteBusy)get('sweepStep').textContent=!liveEnabled?'Harita duraklatıldı':!navigator.onLine?'Çevrimdışı':
-      'Sonraki tur · '+Math.max(0,Math.ceil((sweepNext-Date.now())/1000))+' sn';
+
     if(!pc){get('sweepStep').textContent='Yerel program gerekli';return}
     if(Date.now()-lastServerCheck<3000)return;
     lastServerCheck=Date.now();
-    try{const x=await pcGet('/status');get('serverStep').textContent=x.Retry>Date.now()?'İBB beklemede · '+logClock.format(x.Retry):x.Disk?'Kayıt hatası · '+x.Disk:'Bilgisayarım · '+x.Lines+'/811 hat · '+x.New+' GPS · '+x.Errors+' hata'}
+    try{const x=await pcGet('/status');get('sweepStep').textContent='Sırada '+x.NextLine+' · '+logClock.format(x.Next);get('serverStep').textContent=x.Retry>Date.now()?'İBB beklemede · '+logClock.format(x.Retry):x.Disk?'Kayıt hatası · '+x.Disk:'Son 60 dk · '+x.Used+'/100 istek · '+(100-x.Used)+' kalan'}
     catch{get('serverStep').textContent='Yerel program kapalı'}
   }
   setInterval(showSweep,1000);
@@ -3940,10 +3939,7 @@ function observed(code,bus,dir,gps,old){
   async function minuteScan(){
     if(!pc||minuteBusy||!liveEnabled||!navigator.onLine)return;
     minuteBusy=true;
-    const filter=journal.open&&combined?filterParams():null;
-    const focus=filter&&(!filter.day||filter.day===pageDay(Date.now()))?
-      filter.lines.split(',').map(c=>routeByCode.get(c)).filter(Boolean).slice(0,5):[];
-    const codes=[...new Set([...priorityCodes,...[...selected.values(),...focus].map(l=>l.base||l.code)])];
+    const codes=priorityCodes;
     let checked=0,blocked=false;
     const started=Date.now();
     let done=0,freshCount=0;
@@ -3963,7 +3959,7 @@ function observed(code,bus,dir,gps,old){
       async function scan(code){
         let rows;
         try{rows=await fetchRouteData(code,'buses',new AbortController())}
-        catch(e){for(const m of selected.values())if((m.base||m.code)===code)m.failed=true;sweepResults.set(code,'Yanıt yok');if(/401|403|429/.test(e.message))blocked=true;return}
+        catch(e){for(const m of selected.values())if((m.base||m.code)===code)m.failed=true;sweepResults.set(code,'GPS bekleniyor');if(/401|403|429/.test(e.message))blocked=true;return}
         if(!liveEnabled)return;
         const line=makeSelection(routeByCode.get(code));
         const valid=rows;
@@ -3983,7 +3979,7 @@ function observed(code,bus,dir,gps,old){
         if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay));
         if(!liveEnabled||Date.now()-started>57000)break;
         const batch=codes.slice(i,i+3);
-        get('sweepStep').textContent='Sorgulanıyor · '+batch.join(', ');
+
         paint();
         await Promise.allSettled(batch.map(scan));
         done+=batch.length;meter.value=done;paint();
