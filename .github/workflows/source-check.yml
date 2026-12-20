@@ -1,0 +1,23 @@
+name: IBB access check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/source-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          import runpy
+          probe = runpy.run_path('google-cloud/check.py')['check_gps']
+          for line in ['142','146']:
+              probe(line)
+          PY
