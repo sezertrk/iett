@@ -3151,6 +3151,14 @@ function observed(code,bus,dir,gps,old){
   };
   async function refreshFleet(){
     if(flight||document.hidden||!liveEnabled)return;
+    const tr=new Date(Date.now()+10800000);
+    const start=[0,6].includes(tr.getUTCDay())?260:250;
+    if(tr.getUTCHours()*60+tr.getUTCMinutes()<start){
+      lastFrame=null;
+      frameError='Gece arası · Tarama '+(start===250?'04:10':'04:20')+' (Türkiye saati)';
+      updateFleet();
+      return;
+    }
     flight=true;
     try{
       const frame=await readFleet();
