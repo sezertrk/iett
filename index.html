@@ -1227,6 +1227,9 @@ footer a { text-underline-offset: 2px; }
 #journal #districtScope button{padding:4px 10px;font-size:12px;border-radius:6px;line-height:1.35}
 #journal #districtScope [aria-pressed=true]{background:#16584e;color:white;border-color:#16584e}
 @media(max-width:970px){.logSummary{flex-wrap:wrap;padding:3px 0}#districtScope{padding:0 8px 2px;margin-left:auto}}
+#sweep{grid-column:1/-1;padding:8px;margin-top:7px;background:#e4f2eb;border-radius:8px;font-size:12px;line-height:1.4}
+#sweepMeter{width:100%;height:9px;accent-color:#166253}
+#sweepLines,#serverStep{margin-top:5px;border-top:1px solid #bfd6cc;padding-top:4px;white-space:pre-line}
   </style>
 </head>
 <body>
@@ -1352,7 +1355,10 @@ footer a { text-underline-offset: 2px; }
         </section>
         <aside id="logRail" aria-label="Sefer seçenekleri">
       <div class="view-bar">
-        <h3>Veri kaynağı</h3><button id="allSources" aria-pressed="true">Bulut + cihaz · 30 dk</button><button id="cloudTrips" aria-pressed="false">GitHub arşivi</button>
+        <section id="sweep"><b>Canlı tarama · Bu cihaz</b>
+<progress id="sweepMeter" max="65" value="0"></progress>
+<div id="sweepStep">İlk tur bekleniyor</div><div id="sweepLines"></div><div id="serverStep"></div></section>
+<h3>Veri kaynağı</h3><button id="allSources" aria-pressed="true">Bulut + cihaz · 30 dk</button><button id="cloudTrips" aria-pressed="false">GitHub arşivi</button>
         <button id="workerSetup">Sunucu ayarı</button>
         <button id="deviceTrips" aria-pressed="false">Bu cihaz</button>
         <button id="driveOpen" aria-pressed="false" title="Drive klasöründen veya indirilenlerden günlük JSON seç">Drive dosyası aç</button>
@@ -3035,6 +3041,7 @@ function unusualLegs(t){
     }
     else dayFilter.value='today';
     if(!journal.open)journal.showModal();
+    showSweep();
     renderBook();
   }
   function resetLog(){
@@ -3298,6 +3305,7 @@ function observed(code,bus,dir,gps,old){
       snapshot.backup?'Yedek tarama':'Son tarama';
     const counts=(workerURL?'Son 30 dk · ':'')+snapshot.checked.length+'/'+(snapshot.total||baseCount)+' hat yanıt verdi';
     const gps=snapshot.fixes?snapshot.fixes+' GPS · '+snapshot.rows.filter(hasPassage).length+' bulut seferi':'Güncel GPS yok';
+    if(snapshot.attemptedAt>snapshot.time&&!readError)return 'Bulut · '+logClock.format(snapshot.attemptedAt)+' · Kaynak yanıt vermedi · Son yanıt '+logClock.format(snapshot.time);
     return state+' '+time+' · '+counts+' · '+gps;
   }
   // A depar shares the parent feed. Timetable availability and GPS coverage
@@ -4026,6 +4034,22 @@ async function loadVehicles(line) {
   const esenyurt=new Set(priorityCodes);
   let districtChecked=0,districtAt=0;
   const rotatingCodes=routes.filter(r=>!r.base&&!priorityCodes.includes(r.code)).map(r=>r.code);
+  let lastServerCheck=0,sweepNext=Date.now()+1500;
+  const sweepResults=new Map();
+  async function showSweep(){
+    if(!journal.open||document.hidden)return;
+    if(!minuteBusy)get('sweepStep').textContent=!liveEnabled?'Canlı takip kapalı':!navigator.onLine?'Çevrimdışı':
+      'Sonraki tur · '+Math.max(0,Math.ceil((sweepNext-Date.now())/1000))+' sn';
+    if(Date.now()-lastServerCheck<30000||!workerURL)return;
+    lastServerCheck=Date.now();
+    try{
+      const x=await getJSON(workerURL+'/status');
+      const d=x.stats?.drive;
+      get('serverStep').textContent='Bulut · '+logClock.format(Date.parse(x.zaman))+' · '+x.yanit+'/'+x.hedef+' yanıt · '+x.taramaAnindaGuncelGPS+' güncel GPS'+
+        (d?.state==='unreachable'?'\nDrive · Kaynağa erişilemedi':d?.state==='saved'?'\nDrive · '+d.fixes+' yeni GPS':'');
+    }catch{get('serverStep').textContent='Bulut durumuna erişilemedi'}
+  }
+  setInterval(showSweep,1000);
   let minuteBusy=false,minuteNote='';
   async function minuteScan(){
     if(minuteBusy||!liveEnabled||!navigator.onLine)return;
@@ -4047,17 +4071,31 @@ async function loadVehicles(line) {
     }
     let checked=0,blocked=false;
     const started=Date.now();
+    let done=0,freshCount=0;
+    const meter=get('sweepMeter');
+    meter.max=codes.length;meter.value=0;
+    sweepResults.clear();
+    const paint=()=>{
+      get('sweepLines').textContent=['146','142','142A'].map(c=>c+' · '+(sweepResults.get(c)||'Sırada')).join('\n')+
+        '\n'+checked+'/'+codes.length+' yanıt · '+freshCount+' güncel GPS';
+    };
+    function report(code,rows,valid){
+      freshCount+=valid.length;
+      sweepResults.set(code,valid.length?valid.length+' güncel araç':rows.length?'Eski veya geçersiz GPS':'Araç bildirilmedi');
+    }
     districtChecked=0;districtAt=started;
     try{
       async function scan(code){
         const existing=selected.get(code);
-        if(existing && !existing.failed && !existing.request && Date.now()-existing.checkedAt<20000){checked++;if(esenyurt.has(code))districtChecked++;return}
+        if(existing && !existing.failed && !existing.request && Date.now()-existing.checkedAt<20000){report(code,existing.vehicles,existing.vehicles);checked++;if(esenyurt.has(code))districtChecked++;return}
         let rows;
         try{rows=await fetchRouteData(code,'buses',new AbortController())}
-        catch(e){if(/401|403|429/.test(e.message))blocked=true;return}
+        catch(e){sweepResults.set(code,'Yanıt yok');if(/401|403|429/.test(e.message))blocked=true;return}
         if(!liveEnabled)return;
         const line=makeSelection(routeByCode.get(code));
-        for(const r of matchBackup(code,rows,Date.now(),line)){
+        const valid=matchBackup(code,rows,Date.now(),line);
+        report(code,rows,valid);
+        for(const r of valid){
           const v=line.variants.find(x=>x[7]===r.route_variant);
           trackBus(line,v,r,r.latitude,r.longitude,r.gps);
         }
@@ -4068,13 +4106,19 @@ async function loadVehicles(line) {
         const delay=started+Math.floor(i/3)*2350-Date.now();
         if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay));
         if(!liveEnabled||Date.now()-started>57000)break;
-        await Promise.allSettled(codes.slice(i,i+3).map(scan));
+        const batch=codes.slice(i,i+3);
+        get('sweepStep').textContent='Sorgulanıyor · '+batch.join(', ');
+        paint();
+        await Promise.allSettled(batch.map(scan));
+        done+=batch.length;meter.value=done;paint();
+        if(journal.open&&combined&&Date.now()-lastRead>3000)renderBook();
       }
       minuteNote=' · Dakikalık tarama '+logClock.format(Date.now())+' · '+checked+'/'+codes.length+' hat yanıt verdi';
       updateBookStatus();
     }finally{minuteBusy=false}
   }
   function startSweep(){
+    sweepNext=Date.now()+60000;
     if(document.hidden)return;
     if(navigator.locks)navigator.locks.request('iett-region',{ifAvailable:true},lock=>lock&&minuteScan());
     else minuteScan();
