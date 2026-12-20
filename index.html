@@ -3178,6 +3178,7 @@ function observed(code,bus,dir,gps,old){
     for(const scan of scans){
       if(!Number.isInteger(scan.minute))throw Error();
       for(const [code,rows] of Object.entries(scan.rows)){
+        if(workerURL&&!priorityCodes.includes(code))continue;
         if(!routeByCode.has(code)||!Array.isArray(rows))continue;
         checked.add(code);
         if(!rows.length)continue;
