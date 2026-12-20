@@ -3166,9 +3166,11 @@ function observed(code,bus,dir,gps,old){
   document.addEventListener('visibilitychange',refreshFleet);
 
   async function readFleet(){
-    const r=await fetch('https://iett.sezertrk.workers.dev/fleet',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    const r=await fetch('https://iemlfcanpqpvvwqmpqcx.supabase.co/rest/v1/rpc/iett_fleet',{method:'POST',headers:{apikey:'sb_publishable_IgrJukUCOOpT_T8B1BI14g_cSHanziX','Content-Type':'application/json'},body:'{}',cache:'no-store',signal:AbortSignal.timeout(12000)});
     if(!r.ok)throw Error();
-    const d=await r.json();return {at:d.ok,points:d.payload?JSON.parse(d.payload):[],error:d.reason==='OK'?'':d.reason};
+    const d=await r.json();
+    if(d.attempt&&d.error)d.error+=' · '+logClock.format(Date.parse(d.attempt));
+    return d;
   }
 
   let driveData=null;
