@@ -1,5 +1,5 @@
-# İETT cihaz taraması
+# İETT tarayıcı taraması
 
-[Windows paketini](device/IETT.zip) çıkarıp IETT.exe çalıştırın. [Site](https://sezertrk.github.io/iett/) açıkken tarayıcı yerel uygulamaya 15 saniyede bir bağlanır. Uygulama tüm sekmeler için dakikada en çok bir GetFiloAracKonum_json sorgusu yapar. Hata durumunda beş dakika, HTTP 429 sonrası bir saat bekler. Türkiye saatine göre hafta içi 05.30, hafta sonu 05.35 ile 23.59 arasında çalışır. Arka planda tarayıcı zamanlayıcıları yavaşlayabilir.
+[Tarayıcı eklentisini indir](iett-browser.zip) ve klasöre çıkar. Chrome'da chrome://extensions veya Edge'de edge://extensions sayfasında geliştirici modunu aç. Paketlenmemiş öğe yükle ile manifest.json dosyasının klasörünü seç. https://sezertrk.github.io/iett/ sayfasını yenile.
 
-Bulut taramaları kapalıdır. Kayıtlar tarayıcıda saklanır. Güncel hat atamaları için eşleştirme JSON dosyasını yenileyin. 21 Aralık 2026 tarihli gözlemler ayrı bir düğmeden açılır.
+Site açıkken eklenti dakikada en fazla bir GetFiloAracKonum_json sorgusu yapar. Sekmeler aynı sonucu kullanır. Hafta içi 05.30, hafta sonu 05.35 ile 23.59 arasında çalışır. Son sekme kapandığında yeni istek göndermez. Tarayıcı arka planda sekmeleri yavaşlatabilir. Geçişler tarayıcıda saklanır. Hat eşleşmelerini güncel tutun.

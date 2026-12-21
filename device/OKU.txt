@@ -1,4 +1,0 @@
-Eski IETT.exe pencerelerini kapatın. ZIP dosyasını çıkarın ve yeni IETT.exe uygulamasını çalıştırın.
-Uygulama https://sezertrk.github.io/iett/ sayfasını açar. Tarayıcı sorarsa yerel ağ erişimine izin verin.
-Bağlantı engellenirse aynı bilgisayarda http://127.0.0.1:17843/ adresini açın. Tarayıcı kayıtları bu iki adreste ayrıdır.
-Tarama sadece site açıkken yapılır. Durdurmak için tüm İETT sekmelerini veya uygulamayı kapatın.

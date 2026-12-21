@@ -1,0 +1,10 @@
+{
+ "manifest_version":3,
+ "name":"İETT Filo · Tarayıcı",
+ "description":"İETT haritası açıkken toplu filo sorgusunu tarayıcıda çalıştırır.",
+ "version":"1.0.0",
+ "permissions":["storage"],
+ "host_permissions":["https://api.ibb.gov.tr/*"],
+ "background":{"service_worker":"fleet.js"},
+ "content_scripts":[{"matches":["https://sezertrk.github.io/iett/*"],"js":["bridge.js"],"run_at":"document_start"}]
+}
