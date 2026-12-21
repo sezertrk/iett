@@ -1238,7 +1238,7 @@ footer a { text-underline-offset: 2px; }
       <span class="brand-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 12h14M8 19v2m8-2v2M9 7h6M8.5 15.5h.01m7 0h.01"/></svg></span>
       <div><h1>İETT Güzergâh Haritası</h1><p><span id="mappingState">Hat eşleştirme JSON dosyanızı yükleyin</span> <b role="alert" id="importError"></b></p></div>
     </div>
-    <div id="mappingTools"><select id="mappedRoutes" aria-label="Eşleşen hatlar" hidden></select><button type="button" class="download" id="download">Eşleştirme yükle</button><button type="button" class="download" id="forgetMap" hidden>Kaldır</button><input id="mapFile" type="file" accept=".json,application/json" hidden></div>
+    <div id="mappingTools"><a class="download" id="deviceLink" href="device/IETT.zip" download title="ZIP dosyasını açıp IETT.exe çalıştırın. Eşleştirmeyi açılan yerel sayfaya yükleyin.">Cihazdan tara · Windows ↓</a><select id="mappedRoutes" aria-label="Eşleşen hatlar" hidden></select><button type="button" class="download" id="download">Eşleştirme yükle</button><button type="button" class="download" id="forgetMap" hidden>Kaldır</button><input id="mapFile" type="file" accept=".json,application/json" hidden></div>
   </header>
   <main>
     <section class="panel departures-top" aria-labelledby="nextDeparturesTitle">
@@ -2427,7 +2427,7 @@ const IettStreetMap = (() => {
     routes.push(depar);routeByCode.set(alias,depar);
   }
   routes.sort((a,b)=>collator.compare(a.code,b.code));
-  const featured = ['142A', '34G', '500T', '15F'].filter(code => routeByCode.has(code));
+  const defaultCodes=['142','142A','142ES','146-1']; const featured = defaultCodes.filter(code => routeByCode.has(code));
   const titles = [
     ['Silivri', 41.081, 28.239, 8], ['Çatalca', 41.143, 28.463, 8],
     ['Büyükçekmece', 41.040, 28.566, 9], ['Beylikdüzü', 40.981, 28.641, 9],
@@ -3008,14 +3008,14 @@ function unusualLegs(t){
   }
   let departureOrder="desc";
   function openBook(t){
-    combined=!t;cloud=!t;driveData=null;districtOnly=false;
+    combined=false;cloud=false;driveData=null;districtOnly=false;
     branchChoice.clear();fivePanel("");
     resetLog();
     if(t){
       lineFilter.value=t.code;busFilter.value=t.bus;chosenKey=t.key;
       if(hosted && t.key)focusId=t.key;
     }
-    else dayFilter.value='today';
+    else {dayFilter.value='today';if([...assignments.values()].some(m=>defaultCodes.includes(branchLabels[m.branch]||m.code)))lineFilter.value=defaultCodes.join(', ')}
     if(!journal.open)journal.showModal();
     drawFleet();
     renderBook();
@@ -3057,6 +3057,8 @@ function observed(code,bus,dir,gps,old){
   get('healthRefresh').onclick=healthData;
   get('closeHealth').onclick=()=>health.close();
 
+  const pcMode=location.host==='127.0.0.1:17843';
+  if(pcMode){get('deviceLink').remove();get('download').textContent='Cihaz · Eşleştirme yükle'}
   const mappingKey='iett.manual.v1',priorityCodes=[],fleetLines=new Map(),assignments=new Map(),scanCache=new Map();
   const vehicleId=s=>String(s??'').trim().toUpperCase().replace(/[\s-]/g,'');
   let lastFrame=null,frameError='',flight=false,loadedAt=0,missing=0,liveCount=0,unmapped=0,offPath=0,matchAge=600000,volatile=false;
@@ -3065,7 +3067,7 @@ function observed(code,bus,dir,gps,old){
     const entries=new Map(),conflicts=new Set(),lines=new Map();
     function add(key,r){
       if(!r||r.durum&&r.durum!=='ESLESTI')return;
-      const id=vehicleId(key),code=String(r.hat_kodu||'').trim().toLocaleUpperCase('tr'),branch=String(r.guzergah_kodu||'').trim().toLocaleUpperCase('tr');
+      const id=vehicleId(key),label=String(r.hat_kodu||'').trim().toLocaleUpperCase('tr'),code=routeByCode.get(label)?.base||label,branch=String(r.guzergah_kodu||'').trim().toLocaleUpperCase('tr');
       if(!/^[A-Z0-9]{1,24}$/.test(id)||!routeByCode.has(code)||!branch.startsWith(code+'_')||branch.length>80)return;
       if(entries.has(id)&&entries.get(id).branch!==branch)conflicts.add(id);
       entries.set(id,{code,branch});
@@ -3092,6 +3094,15 @@ function observed(code,bus,dir,gps,old){
     const menu=get('mappedRoutes');menu.replaceChildren(new Option(lines.size+' eşleşen hat',''));
     for(const code of [...lines.keys()].sort(collator.compare))menu.add(new Option(code+' · '+[...entries.values()].filter(m=>m.code===code).length+' araç',code));
     menu.hidden=false;get('forgetMap').hidden=false;get('importError').textContent='';
+    if(persist&&Array.isArray(data.araclar)&&loadedAt>Date.now()-604800000&&loadedAt<=Date.now()+30000){
+      for(const a of data.araclar){
+        if(!a||a.durum!=='ESLESTI')continue;
+        const id=vehicleId(a.kapi_no_norm||a.kapi_no),m=assignments.get(id),gps=gpsAt(a.saat,loadedAt),lat=Number(a.enlem),lon=Number(a.boylam);
+        if(!m?.v||m.branch!==a.guzergah_kodu||!(gps>=loadedAt-300000&&gps<=Date.now()+30000&&lat>40.5&&lat<41.7&&lon>27.5&&lon<30.5))continue;
+        const line=fleetLines.get(m.code);
+        if(locate(measureRoute(line,m.v),lat,lon,null,180)!=null)trackBus(line,m.v,{kapino:id,route_code:m.code,route_variant:m.branch,direction_letter:m.branch.split('_')[1],source:'manual'},lat,lon,gps);
+      }
+    }
     updateFleet();
   }
   function gpsAt(raw,at){
@@ -3103,7 +3114,8 @@ function observed(code,bus,dir,gps,old){
   }
   function summary(){
     const age=Date.now()-loadedAt;
-    return assignments.size?assignments.size+' araç · '+fleetLines.size+' hat'+(missing?' · '+missing+' bilinmeyen güzergâh':'')+(age>matchAge?' · Eşleştirme eski, yenileyin':'')+(volatile?' · Geçici':''):'Hat eşleştirme JSON dosyanızı yükleyin';
+    const absent=defaultCodes.filter(code=>![...assignments.values()].some(m=>(branchLabels[m.branch]||m.code)===code));
+    return assignments.size?assignments.size+' araç · '+fleetLines.size+' hat'+(missing?' · '+missing+' bilinmeyen güzergâh':'')+(age>matchAge?' · Eşleştirme eski, yenileyin':'')+(volatile?' · Geçici':'')+(absent.length?' · Dosyada yok: '+absent.join(', '):''):'Hat eşleştirme JSON dosyanızı yükleyin';
   }
   function drawFleet(){
     get('mappingState').textContent=summary();
@@ -3150,12 +3162,12 @@ function observed(code,bus,dir,gps,old){
     get('mappedRoutes').hidden=get('forgetMap').hidden=true;get('importError').textContent='';updateFleet();
   };
   async function refreshFleet(){
-    if(flight||document.hidden||!liveEnabled)return;
+    if(flight||(!pcMode&&document.hidden)||!liveEnabled)return;
     const tr=new Date(Date.now()+10800000);
-    const start=[0,6].includes(tr.getUTCDay())?260:250;
+    const start=(pcMode?330:250)+([0,6].includes(tr.getUTCDay())?(pcMode?5:10):0);
     if(tr.getUTCHours()*60+tr.getUTCMinutes()<start){
       lastFrame=null;
-      frameError='Gece arası · Tarama '+(start===250?'04:10':'04:20')+' (Türkiye saati)';
+      frameError='Gece arası · Tarama '+({250:'04:10',260:'04:20',330:'05:30',335:'05:35'})[start]+' (Türkiye saati)';
       updateFleet();
       return;
     }
@@ -3165,15 +3177,20 @@ function observed(code,bus,dir,gps,old){
       if(frame&&frame.at>0&&Array.isArray(frame.points)){
         lastFrame=frame;frameError=frame.error||'';
         if(Date.now()-frame.at>300000)frameError='Güncel filo yok · '+logClock.format(frame.at);
-      }else frameError='Sunucu · '+(frame?.error||'Filo bekleniyor');
+      }else frameError=(pcMode?'Cihaz · ':'Sunucu · ')+(frame?.error||'Filo bekleniyor');
     }catch{frameError='Filo sunucusuna erişilemedi'}
     finally{flight=false;updateFleet()}
   }
   setTimeout(()=>{try{const old=localStorage.getItem(mappingKey);if(old)applyFile(JSON.parse(old),false)}catch{}refreshFleet()},100);
-  setInterval(refreshFleet,60000);
+  setInterval(refreshFleet,pcMode?10000:60000);
   document.addEventListener('visibilitychange',refreshFleet);
 
   async function readFleet(){
+    if(pcMode){
+      const res=await fetch('/fleet',{cache:'no-store',signal:AbortSignal.timeout(4000)});
+      if(!res.ok)throw Error();
+      return res.json();
+    }
     const r=await fetch('https://iemlfcanpqpvvwqmpqcx.supabase.co/rest/v1/rpc/iett_fleet',{method:'POST',headers:{apikey:'sb_publishable_IgrJukUCOOpT_T8B1BI14g_cSHanziX','Content-Type':'application/json'},body:'{}',cache:'no-store',signal:AbortSignal.timeout(12000)});
     if(!r.ok)throw Error();
     const d=await r.json();
@@ -3206,7 +3223,7 @@ function observed(code,bus,dir,gps,old){
   function useLocalBackup(){return false}
   function archiveStatus(){
     if(driveData)return 'Dosya · '+driveData.name;
-    if(!cloud)return 'Tarayıcı geçmişi · 7 gün';
+    if(!cloud)return (frameError||'Bu cihaz')+' · '+liveCount+' güncel GPS · '+summary();
     return [frameError|| (lastFrame?'Filo · '+logClock.format(lastFrame.at):'Filo bekleniyor'),summary(),liveCount+' güncel GPS'].join(' · ');
   }
   // A depar shares the parent feed. Timetable availability and GPS coverage
@@ -4036,7 +4053,7 @@ function observed(code,bus,dir,gps,old){
     const active = params.get('hat');
     const variantCode = params.get('yon');
     const saved = params.getAll('hatlar');
-    if (!params.has('hatlar')) saved.push((routeByCode.has(active) ? active : routeByCode.has('142A') ? '142A' : routes[0].code) + '~' + (variantCode || ''));
+    if (!params.has('hatlar')) saved.push(...(routeByCode.has(active)?[active+'~'+(variantCode||'')]:defaultCodes));
     for (const entry of saved) {
       const [code, variant] = entry.split('~');
       if (!routeByCode.has(code) || selected.has(code)) continue;

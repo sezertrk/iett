@@ -1,0 +1,5 @@
+1. ZIP dosyasını klasöre çıkartın. Eski IETT.exe uygulamasını kapatın.
+2. IETT.exe çalıştırın. Yerel harita http://127.0.0.1:17843/ adresinde açılır.
+3. Açılan sayfada Cihaz · Eşleştirme yükle ile JSON dosyanızı seçin. GitHub sayfası ile bu adresin kayıtları ayrıdır.
+4. Uygulama ve sayfa açık kalsın. Program dakikada bir filo konumlarını sorgular. Sayfa her 10 saniyede yerel sonucu kontrol eder. Tarayıcı arka plan sekmelerini yavaşlatabilir.
+5. Hattı olmayan araç için kayıt üretilemez. Güncel eşleştirmeyi yenileyin. Kayıtlar tarayıcıda tutulur. Durdurmak için uygulama penceresini kapatın.
