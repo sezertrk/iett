@@ -669,7 +669,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
 		}
 	}
 
-  </style>
+  
+#mappingTools :is(button,select){color:#133f39;background:#fff}
+#mapLog{display:flex;flex-direction:column;gap:4px;padding:6px 8px;background:#eef5ef;max-height:42%;overflow:auto}
+#mapLog:empty{display:none}
+#mapLog button{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;min-height:32px;background:white;color:#133f39;border:1px solid #bfd2ca;border-radius:6px;font-size:13px}
+#mapLog button[aria-pressed=true]{background:#d8ece4;border-color:#579180;color:#103e34}
+#mapLog small{font-size:12px;font-weight:500;text-align:right;white-space:normal}
+@media(max-width:820px){#mapLog{flex-direction:row;max-height:none;flex-shrink:0}#mapLog button{flex-shrink:0}}
+</style>
   <style>
 :root {
   color-scheme: light;
@@ -1339,6 +1347,7 @@ footer a { text-underline-offset: 2px; }
       <div class="journal-body">
         <div class="journeys">
           <div class="journal-caption"><span id="logCount">Seferler</span></div>
+          <div id="mapLog" role="group" aria-label="Haritadaki hatlar"></div>
           <div id="journeyList" aria-label="Kayıtlı seferler" role="group"></div>
         </div>
         <section class="passages" aria-label="Sefer ayrıntısı">
@@ -3016,7 +3025,7 @@ function unusualLegs(t){
       lineFilter.value=t.code;busFilter.value=t.bus;chosenKey=t.key;
       if(hosted && t.key)focusId=t.key;
     }
-    else {dayFilter.value='today';if([...assignments.values()].some(m=>defaultCodes.includes(branchLabels[m.branch]||m.code)))lineFilter.value=defaultCodes.join(', ')}
+    else {dayFilter.value='today';lineFilter.value=[...selected.keys()].join(', ')}
     if(!journal.open)journal.showModal();
     drawFleet();
     renderBook();
@@ -3115,7 +3124,7 @@ function observed(code,bus,dir,gps,old){
   }
   function summary(){
     const age=Date.now()-loadedAt;
-    const absent=defaultCodes.filter(code=>![...assignments.values()].some(m=>(branchLabels[m.branch]||m.code)===code));
+    const absent=[...selected.keys()].filter(code=>![...assignments.values()].some(m=>m.code===code||branchLabels[m.branch]===code));
     return assignments.size?assignments.size+' araç · '+fleetLines.size+' hat'+(missing?' · '+missing+' bilinmeyen güzergâh':'')+(age>matchAge?' · Eşleştirme eski, yenileyin':'')+(volatile?' · Geçici':'')+(absent.length?' · Dosyada yok: '+absent.join(', '):''):'Hat eşleştirme JSON dosyanızı yükleyin';
   }
   function drawFleet(){
@@ -3388,6 +3397,27 @@ function observed(code,bus,dir,gps,old){
     const full=records.filter(t=>t.stats?.duration).map(t=>t.stats.duration);
     return {rows:records.slice(page*100,(page+1)*100),total:records.length,complete:full.length,longest:full.length?Math.max(...full):null,shortest:full.length?Math.min(...full):null,size:100};
   }
+  function renderMapLog(p,source){
+    const box=get('mapLog'),codes=[...selected.keys()],filters=p.lines.split(',');
+    const items=document.createDocumentFragment();
+    const add=(title,label,lines,active)=>{
+      const b=make('button');b.type='button';
+      b.setAttribute('aria-pressed',String(active));
+      b.append(make('strong',title),make('small',label));
+      b.onclick=()=>{clearTimeout(filterTimer);districtOnly=false;lineFilter.value=lines.join(', ');applyFilters()};
+      items.append(b);
+    };
+    if(codes.length){
+      add('Haritadaki hatlar',codes.length+' hat',codes,codes.length===filters.length&&codes.every(c=>filters.includes(c)));
+      for(const code of codes){
+        const n=localRecords({...p,lines:code},source).total;
+        const matched=[...assignments.values()].filter(m=>m.code===code||branchLabels[m.branch]===code);
+        const msg=n?n+' sefer':driveData?'Dosyada kayıt yok':!matched.length?'Araç eşleşmesi yok':matched.length+' araç · 0 sefer';
+        add(code,msg,[code],filters.includes(code));
+      }
+    }
+    box.replaceChildren(items);
+  }
   async function renderBook(){
     const token=++jobs,p=filterParams();
     lastRead=Date.now();
@@ -3403,6 +3433,7 @@ function observed(code,bus,dir,gps,old){
     let result,remote=false;
     if(token!==jobs)return;
     const source=activeRows();
+    renderMapLog(p,source);
     if(!remote)result=localRecords(p,source);
     if(page>0&&!result.rows.length){page=Math.max(0,Math.ceil(result.total/result.size)-1);result=localRecords(p,source)}
     shownTrips=result.rows;
@@ -4113,6 +4144,7 @@ function observed(code,bus,dir,gps,old){
   }
 
   function renderSelectedLines() {
+    queueMicrotask(drawFleet);
     const list = get('selectedRoutes');
     list.replaceChildren(...[...selected.values()].map(line => {
       const item = make('li');
