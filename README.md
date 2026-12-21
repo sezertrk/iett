@@ -9,3 +9,5 @@ Supabase başarılı yanıtlarda dakikada bir GetFiloAracKonum_json çağırır.
 
 ## Windows
 device/IETT.zip paketini çıkartıp IETT.exe ile açın. Cihaz sürümü yalnız toplu filo verisi alır. Dört varsayılan hat için yerel tarama hafta içi 05.30, hafta sonu 05.35 itibarıyla çalışır. Tarayıcıdaki cihaz arşivi ve dosya eşleştirmeleri her site adresi için ayrıdır.
+
+21 Aralık 2026 saat 18.37 eşleştirmeleri site ve Windows paketinde hazır gelir. Siteye gömülü veriler araç kapı numarası ile hat ve güzergâh kodlarını ve 119 durak gözlemini içerir. Sonradan elle seçilen dosyalar tarayıcıda işlenir.
