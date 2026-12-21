@@ -29,7 +29,7 @@ export default {
  await collect(env.DB);
  }
  const row=await env.DB.prepare('SELECT attempt,ok,reason'+(path==='/fleet'?',payload':'')+' FROM fleet_state WHERE id=1').first();
- return Response.json(row,{headers});
+ return Response.json({...row,colo:request.cf?.colo},{headers});
  }
  return env.ASSETS.fetch(request);
  }

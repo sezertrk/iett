@@ -1319,7 +1319,7 @@ footer a { text-underline-offset: 2px; }
     </section>
   </main>
   <dialog id="health" aria-labelledby="healthTitle"><header><h2 id="healthTitle">Sistem istatistikleri</h2><button id="healthRefresh">Yenile</button><button id="closeHealth">Kapat</button></header>
-<h3>Filo konumları · İBB</h3><dl id="pcStats"></dl><p id="pcNote"></p><p>Site açıkken tarayıcı dakikada en fazla bir filo sorgusu yapar. Dosyanızdaki araç, hat ve güzergâh kodları bu tarayıcıda saklanır. Hat ataması değiştiğinde dosyayı yenileyin. Konum saati beş dakikadan eski araçlar gizlenir. Eksik güzergâhlarda durak geçişi hesaplanmaz.</p></dialog>
+<h3>Filo konumları · İBB</h3><dl id="pcStats"></dl><p id="pcNote"></p><p>Açık sekme Cloudflare üzerinden dakikada en fazla bir filo sorgusu başlatır. Dosyanızdaki araç, hat ve güzergâh kodları bu tarayıcıda saklanır. Hat ataması değiştiğinde dosyayı yenileyin. Konum saati beş dakikadan eski araçlar gizlenir. Eksik güzergâhlarda durak geçişi hesaplanmaz.</p></dialog>
 <dialog id="journal" aria-labelledby="journalTitle">
     <div class="journal-wrap">
       <div class="journal-top">
@@ -1395,7 +1395,7 @@ footer a { text-underline-offset: 2px; }
       <details class="journal-help"><summary>GPS saatleri ve hesaplama yöntemi</summary>
         <p>Ardışık iki durak arasında 5 dakika ve üzeri uyarı üretir. GPS boşluğu varsa neden belirlenemez. İlk duraktan ayrılış, dosyadaki aynı güzergâh ve gün tipinin en yakın tarifesiyle karşılaştırılır. 5–10 dakika fark uyarı, 10 dakikanın üzeri belirgin sapma sayılır. Araç ile planlı sefer eşleşmesi kesin değildir.</p><p>İstanbul saati kullanılır. Gün, ilk gözlem tarihinde başlar. GPS durak yakınındaki konum saatidir. ≈ tahmin, — eksik kayıttır. Tam sefer için kalkış ve varış gözlemi, en az %80 durak kaydı ve en fazla 150 saniyelik veri aralığı gerekir.</p>
         <p>Uç değerler filtrelenmiş gruptaki sıralamayı gösterir. İki tahmine dayanan, 5 saniyeden kısa veya 60 dakikadan uzun aralıklar ile fiziksel olarak tutarsız hızlar elenir. Bekleme, rota dışı süre ve GPS kesintisi uyarısı 5 dakikadan başlar. Trafik yorumu aynı güzergâhta aynı durak çiftinden 15 dakika önce veya sonra geçen en az iki başka otobüsün GPS sürelerine dayanır. Doğrudan yol ölçümü değildir. Trafik veya seyrek sorgulama da bu sonuçlara yol açabilir.</p>
-        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Filo tarayıcıdan sorgulanır. Eşleşen araçların geçişleri sayfa açıkken bu tarayıcıya kaydedilir. Panel son 30 dakikayı gösterir. Boş kayıtlar gizlenir. Haritadaki canlı görünümü kapatmak arka plan kaydını durdurmaz.</p>
+        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Tarayıcı, Cloudflare üzerinden filo sorgusu başlatır. Eşleşen araçların geçişleri sayfa açıkken bu tarayıcıya kaydedilir. Panel son 30 dakikayı gösterir. Boş kayıtlar gizlenir. Haritadaki canlı görünümü kapatmak arka plan kaydını durdurmaz.</p>
       </details>
         </aside>
       </div>
@@ -3119,7 +3119,7 @@ function observed(code,bus,dir,gps,old){
     return assignments.size?assignments.size+' araç · '+fleetLines.size+' hat'+(missing?' · '+missing+' bilinmeyen güzergâh':'')+(age>matchAge?' · Eşleştirme eski, yenileyin':'')+(volatile?' · Geçici':'')+(absent.length?' · Dosyada yok: '+absent.join(', '):''):'Hat eşleştirme JSON dosyanızı yükleyin';
   }
   function drawFleet(){
-    get('browserState').textContent=frameError||(lastFrame?'Tarayıcı · Son filo '+logClock.format(lastFrame.at):'İBB bağlantısı kontrol ediliyor');
+    get('browserState').textContent=frameError||(lastFrame?(lastFrame.via||'Tarayıcı')+' · Son filo '+logClock.format(lastFrame.at):'İBB bağlantısı kontrol ediliyor');
     get('mappingState').textContent=(loadedAt===bundled.uretim_epoch*1000?'21 Ara 18:37 · ':'')+summary();
     get('sweepStep').textContent=summary();
     get('sweepLines').textContent=liveCount+' güncel araç · '+offPath+' rota dışında';
@@ -3179,7 +3179,7 @@ function observed(code,bus,dir,gps,old){
       if(frame&&frame.at>0&&Array.isArray(frame.points)){
         lastFrame=frame;frameError=frame.error||'';
         if(Date.now()-frame.at>300000)frameError='Güncel filo yok · '+logClock.format(frame.at);
-      }else frameError='Tarayıcı · '+(frame?.error||'Filo bekleniyor');
+      }else frameError=(frame?.error||'Filo bekleniyor');
     }catch(e){frameError=e.message||'İBB bağlantısı kurulamadı'}
     finally{flight=false;updateFleet()}
   }
@@ -3194,10 +3194,10 @@ function observed(code,bus,dir,gps,old){
   setInterval(refreshFleet,15000);
   document.addEventListener('visibilitychange',refreshFleet);
 
-  const scanKey='iett.direct.scan.v1';
+  const scanKey='iett.relay.scan.v1';
   let scanWindow={};
   async function readFleet(){
-    return navigator.locks?navigator.locks.request(scanKey,requestDirect):requestDirect();
+    return navigator.locks?navigator.locks.request(scanKey,requestRelay):requestRelay();
   }
   const tabs='BroadcastChannel' in window?new BroadcastChannel(scanKey):null;
   if(tabs)tabs.onmessage=({data})=>{
@@ -3209,7 +3209,7 @@ function observed(code,bus,dir,gps,old){
     scanWindow={next,error};
     try{localStorage.setItem(scanKey,JSON.stringify(scanWindow))}catch{}
   }
-  async function requestDirect(){
+  async function requestRelay(){
     try{scanWindow=JSON.parse(localStorage.getItem(scanKey))||scanWindow}catch{}
     if(scanWindow.next>Date.now()){
       if(!scanWindow.error&&lastFrame)return lastFrame;
@@ -3217,24 +3217,27 @@ function observed(code,bus,dir,gps,old){
     }
     saveWindow(Date.now()+60000,'');
     try{
-  const res=await fetch('https://api.ibb.gov.tr/iett/FiloDurum/SeferGerceklesme.asmx',{
-   method:'POST',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(20000),
-   headers:{'Content-Type':'text/xml; charset=utf-8','SOAPAction':'"http://tempuri.org/GetFiloAracKonum_json"'},
-   body:'<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><GetFiloAracKonum_json xmlns="http://tempuri.org/"/></soap:Body></soap:Envelope>'
-  });
-  if(!res.ok)throw Error('HTTP '+res.status);
-  const raw=(await res.text()).split('<GetFiloAracKonum_jsonResult>')[1].split('</GetFiloAracKonum_jsonResult>')[0];
-  const points=JSON.parse(raw.replaceAll('&quot;','"').replaceAll('&amp;','&')).filter(v=>v.KapiNo&&v.Saat).map(v=>[v.KapiNo,v.Saat,v.Enlem,v.Boylam]);
-  if(!points.length)throw Error();
-
-      const result={at:Date.now(),points};
+      const res=await fetch('https://iett.sezertrk.workers.dev/fleet',{
+        method:'POST',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(32000)
+      });
+      if(!res.ok)throw Error('Aracı HTTP '+res.status);
+      const d=await res.json();
+      const via='Cloudflare'+(d.colo?' · '+d.colo:'');
+      const next=(d.attempt||Date.now())+(d.reason==='HTTP 429'?3600000:d.reason==='Sorgulanıyor'?15000:d.reason==='OK'?60000:300000);
+      if(d.reason!=='OK'||!d.ok||!d.payload){
+        const msg=via+' · İBB '+(d.reason||'yanıt yok')+' · Tekrar '+logClock.format(next);
+        saveWindow(next,msg);
+        return {error:msg};
+      }
+      const points=JSON.parse(d.payload);
+      if(!Array.isArray(points)||!points.length)throw Error('Boş filo');
+      const result={at:d.ok,points,via};
+      saveWindow(next,'');
       tabs?.postMessage(result);
       return result;
     }catch(e){
-      const wait=e.message==='HTTP 429'?3600000:300000;
-      const next=Date.now()+wait;
-      const cause=e.name==='TypeError'?'İBB yanıtı okunamadı (CORS veya ağ)':e.name==='TimeoutError'?'İBB zaman aşımı':/^HTTP /.test(e.message)?e.message:'İBB verisi okunamadı';
-      const reason=cause+' · Tekrar '+logClock.format(next);
+      const next=Date.now()+300000;
+      const reason=(e.message.startsWith('Aracı HTTP')?e.message:'Cloudflare bağlantı hatası')+' · Tekrar '+logClock.format(next);
       saveWindow(next,reason);
       throw Error(reason);
     }
