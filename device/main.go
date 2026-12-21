@@ -70,33 +70,37 @@ func query() ([]Point, error) {
 	}
 	return parse(res.Body)
 }
-func loop() {
-	for {
-		now := time.Now().In(tz)
-		start := 330
-		if now.Weekday() == 0 || now.Weekday() == 6 {
-			start = 335
-		}
-		if now.Hour()*60+now.Minute() < start {
-			time.Sleep(time.Until(now.Truncate(time.Minute).Add(time.Minute)))
-			continue
-		}
-		p, e := query()
-		wait := time.Minute
-		mu.Lock()
-		if e != nil {
-			current.Error = e.Error()
-			wait = 5 * time.Minute
-			if current.Error == "HTTP 429" {
-				wait = time.Hour
-			}
-		} else {
-			current = Frame{time.Now().UnixMilli(), p, ""}
-		}
-		fmt.Println(now.Format("15:04:05"), len(p), "GPS", current.Error)
-		mu.Unlock()
-		time.Sleep(max(time.Second, time.Until(now.Add(wait))))
+
+var next time.Time
+var fetchFleet = query
+
+func scan(now time.Time) Frame {
+	mu.Lock()
+	defer mu.Unlock()
+	now = now.In(tz)
+	start := 330
+	if now.Weekday() == 0 || now.Weekday() == 6 {
+		start = 335
 	}
+	if now.Hour()*60+now.Minute() < start {
+		return Frame{Error: "Gece arası"}
+	}
+	if now.Before(next) {
+		return current
+	}
+	next = now.Add(time.Minute)
+	p, e := fetchFleet()
+	if e != nil {
+		current.Error = e.Error()
+		next = now.Add(5 * time.Minute)
+		if current.Error == "HTTP 429" {
+			next = now.Add(time.Hour)
+		}
+	} else {
+		current = Frame{time.Now().UnixMilli(), p, ""}
+	}
+	fmt.Println(now.Format("15:04:05"), len(p), "GPS", current.Error)
+	return current
 }
 func serve(w http.ResponseWriter, r *http.Request) {
 	if r.Host != host {
@@ -109,10 +113,25 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(page)
 	case "/fleet":
+		origin := r.Header.Get("Origin")
+		if origin != "https://sezertrk.github.io" && origin != "http://"+host {
+			http.Error(w, "origin", 403)
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "X-IETT")
+		w.Header().Set("Access-Control-Allow-Private-Network", "true")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(204)
+			return
+		}
+		if r.Method != "POST" || r.Header.Get("X-IETT") != "fleet" {
+			http.Error(w, "request", 403)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
-		mu.Lock()
-		defer mu.Unlock()
-		json.NewEncoder(w).Encode(current)
+		json.NewEncoder(w).Encode(scan(time.Now()))
 	default:
 		http.NotFound(w, r)
 	}
@@ -126,8 +145,8 @@ func main() {
 	addr := "http://" + host + "/"
 	fmt.Println(addr, "Durdurmak için pencereyi kapatın.")
 	if runtime.GOOS == "windows" {
-		exec.Command("rundll32", "url.dll,FileProtocolHandler", addr).Start()
+		exec.Command("rundll32", "url.dll,FileProtocolHandler", "https://sezertrk.github.io/iett/").Start()
 	}
-	go loop()
+
 	http.Serve(l, http.HandlerFunc(serve))
 }

@@ -1238,7 +1238,7 @@ footer a { text-underline-offset: 2px; }
       <span class="brand-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 12h14M8 19v2m8-2v2M9 7h6M8.5 15.5h.01m7 0h.01"/></svg></span>
       <div><h1>İETT Güzergâh Haritası</h1><p><span id="mappingState">Hat eşleştirme JSON dosyanızı yükleyin</span> <b role="alert" id="importError"></b></p></div>
     </div>
-    <div id="mappingTools"><a class="download" id="deviceLink" href="device/IETT.zip" download title="ZIP dosyasını açıp IETT.exe çalıştırın. 21 Aralık eşleştirmesi yüklü gelir.">Cihazdan tara · Windows ↓</a><select id="mappedRoutes" aria-label="Eşleşen hatlar" hidden></select><button type="button" class="download" id="download">Eşleştirme yükle</button><button type="button" class="download" id="forgetMap" hidden>Kaldır</button><input id="mapFile" type="file" accept=".json,application/json" hidden></div>
+    <div id="mappingTools"><a class="download" hidden id="localFallback" href="http://127.0.0.1:17843/">Yerel sayfayı aç</a><a class="download" id="deviceLink" href="device/IETT.zip" download title="ZIP dosyasını açıp IETT.exe çalıştırın. 21 Aralık eşleştirmesi yüklü gelir.">IETT.exe indir · Windows ↓</a><select id="mappedRoutes" aria-label="Eşleşen hatlar" hidden></select><button type="button" class="download" id="download">Eşleştirme yükle</button><button type="button" class="download" id="forgetMap" hidden>Kaldır</button><input id="mapFile" type="file" accept=".json,application/json" hidden></div>
   </header>
   <main>
     <section class="panel departures-top" aria-labelledby="nextDeparturesTitle">
@@ -1319,7 +1319,7 @@ footer a { text-underline-offset: 2px; }
     </section>
   </main>
   <dialog id="health" aria-labelledby="healthTitle"><header><h2 id="healthTitle">Sistem istatistikleri</h2><button id="healthRefresh">Yenile</button><button id="closeHealth">Kapat</button></header>
-<h3>Filo konumları · İBB</h3><dl id="pcStats"></dl><p id="pcNote"></p><p>Sunucu yalnızca toplu filo verisini sorgular. Dosyanızdaki araç, hat ve güzergâh kodları bu tarayıcıda saklanır. Hat ataması değiştiğinde dosyayı yenileyin. Konum saati beş dakikadan eski araçlar gizlenir. Eksik güzergâhlarda durak geçişi hesaplanmaz.</p></dialog>
+<h3>Filo konumları · İBB</h3><dl id="pcStats"></dl><p id="pcNote"></p><p>Site açıkken bilgisayarınızdaki IETT.exe dakikada en fazla bir filo sorgusu yapar. Dosyanızdaki araç, hat ve güzergâh kodları bu tarayıcıda saklanır. Hat ataması değiştiğinde dosyayı yenileyin. Konum saati beş dakikadan eski araçlar gizlenir. Eksik güzergâhlarda durak geçişi hesaplanmaz.</p></dialog>
 <dialog id="journal" aria-labelledby="journalTitle">
     <div class="journal-wrap">
       <div class="journal-top">
@@ -1395,7 +1395,7 @@ footer a { text-underline-offset: 2px; }
       <details class="journal-help"><summary>GPS saatleri ve hesaplama yöntemi</summary>
         <p>Ardışık iki durak arasında 5 dakika ve üzeri uyarı üretir. GPS boşluğu varsa neden belirlenemez. İlk duraktan ayrılış, dosyadaki aynı güzergâh ve gün tipinin en yakın tarifesiyle karşılaştırılır. 5–10 dakika fark uyarı, 10 dakikanın üzeri belirgin sapma sayılır. Araç ile planlı sefer eşleşmesi kesin değildir.</p><p>İstanbul saati kullanılır. Gün, ilk gözlem tarihinde başlar. GPS durak yakınındaki konum saatidir. ≈ tahmin, — eksik kayıttır. Tam sefer için kalkış ve varış gözlemi, en az %80 durak kaydı ve en fazla 150 saniyelik veri aralığı gerekir.</p>
         <p>Uç değerler filtrelenmiş gruptaki sıralamayı gösterir. İki tahmine dayanan, 5 saniyeden kısa veya 60 dakikadan uzun aralıklar ile fiziksel olarak tutarsız hızlar elenir. Bekleme, rota dışı süre ve GPS kesintisi uyarısı 5 dakikadan başlar. Trafik yorumu aynı güzergâhta aynı durak çiftinden 15 dakika önce veya sonra geçen en az iki başka otobüsün GPS sürelerine dayanır. Doğrudan yol ölçümü değildir. Trafik veya seyrek sorgulama da bu sonuçlara yol açabilir.</p>
-        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Filo sunucuda sorgulanır. Eşleşen araçların geçişleri sayfa açıkken bu tarayıcıya kaydedilir. Panel son 30 dakikayı gösterir. Boş kayıtlar gizlenir. Haritadaki canlı görünümü kapatmak arka plan kaydını durdurmaz.</p>
+        <p>Normal süre, İBB güzergâh verisindeki referans süredir. Filo bu bilgisayardan sorgulanır. Eşleşen araçların geçişleri sayfa açıkken bu tarayıcıya kaydedilir. Panel son 30 dakikayı gösterir. Boş kayıtlar gizlenir. Haritadaki canlı görünümü kapatmak arka plan kaydını durdurmaz.</p>
       </details>
         </aside>
       </div>
@@ -3017,10 +3017,6 @@ function unusualLegs(t){
       if(hosted && t.key)focusId=t.key;
     }
     else {dayFilter.value='today';if([...assignments.values()].some(m=>defaultCodes.includes(branchLabels[m.branch]||m.code)))lineFilter.value=defaultCodes.join(', ')}
-    if(!t&&!book.size&&loadedAt===bundled.uretim_epoch*1000){
-      dayFilter.value=lineFilter.value='';
-      driveData={name:'21.12.2026 18:37 · Durak gözlemleri · Canlı değil',rows:bundled.rows};
-    }
     if(!journal.open)journal.showModal();
     drawFleet();
     renderBook();
@@ -3168,23 +3164,23 @@ function observed(code,bus,dir,gps,old){
     get('mappedRoutes').hidden=get('forgetMap').hidden=true;get('importError').textContent='';updateFleet();
   };
   async function refreshFleet(){
-    if(flight||(!pcMode&&document.hidden)||!liveEnabled)return;
+    if(flight||!liveEnabled)return;
     const tr=new Date(Date.now()+10800000);
-    const start=(pcMode?330:250)+([0,6].includes(tr.getUTCDay())?(pcMode?5:10):0);
+    const start=[0,6].includes(tr.getUTCDay())?335:330;
     if(tr.getUTCHours()*60+tr.getUTCMinutes()<start){
       lastFrame=null;
-      frameError='Gece arası · Tarama '+({250:'04:10',260:'04:20',330:'05:30',335:'05:35'})[start]+' (Türkiye saati)';
+      frameError='Gece arası · Tarama '+({330:'05:30',335:'05:35'})[start]+' (Türkiye saati)';
       updateFleet();
       return;
     }
     flight=true;
     try{
-      const frame=await readFleet();
+      const frame=await readFleet();get('localFallback').hidden=true;
       if(frame&&frame.at>0&&Array.isArray(frame.points)){
         lastFrame=frame;frameError=frame.error||'';
         if(Date.now()-frame.at>300000)frameError='Güncel filo yok · '+logClock.format(frame.at);
-      }else frameError=(pcMode?'Cihaz · ':'Sunucu · ')+(frame?.error||'Filo bekleniyor');
-    }catch{frameError='Filo sunucusuna erişilemedi'}
+      }else frameError='Cihaz · '+(frame?.error||'Filo bekleniyor');
+    }catch{get('localFallback').hidden=pcMode;frameError='Cihaz bağlantısı yok. Yeni IETT.exe uygulamasını açın ve yerel ağ erişimine izin verin.'}
     finally{flight=false;updateFleet()}
   }
   setTimeout(()=>{
@@ -3195,22 +3191,14 @@ function observed(code,bus,dir,gps,old){
     }else if(old?.hidden!==bundled.uretim_epoch)applyFile(bundled,false);
     refreshFleet();
   },100);
-  setInterval(refreshFleet,pcMode?10000:60000);
+  setInterval(refreshFleet,15000);
   document.addEventListener('visibilitychange',refreshFleet);
 
   async function readFleet(){
-    if(pcMode){
-      const res=await fetch('/fleet',{cache:'no-store',signal:AbortSignal.timeout(4000)});
-      if(!res.ok)throw Error();
-      return res.json();
-    }
-    const r=await fetch('https://iemlfcanpqpvvwqmpqcx.supabase.co/rest/v1/rpc/iett_fleet',{method:'POST',headers:{apikey:'sb_publishable_IgrJukUCOOpT_T8B1BI14g_cSHanziX','Content-Type':'application/json'},body:'{}',cache:'no-store',signal:AbortSignal.timeout(12000)});
-    if(!r.ok)throw Error();
-    const d=await r.json();
-    if(d.attempt&&d.error)d.error+=' · '+logClock.format(Date.parse(d.attempt));
-    return d;
+    const res=await fetch('http://127.0.0.1:17843/fleet',{method:'POST',headers:{'X-IETT':'fleet'},cache:'no-store',signal:AbortSignal.timeout(25000)});
+    if(!res.ok)throw Error();
+    return res.json();
   }
-
   let driveData=null;
   get('snapshotOpen').onclick=()=>{
     resetLog();districtOnly=false;

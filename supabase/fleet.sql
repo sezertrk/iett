@@ -18,4 +18,3 @@ begin
 end $$;
 revoke all on function public.iett_feed_write(text,text,jsonb,text) from public,anon,authenticated;
 grant execute on function public.iett_feed_write(text,text,jsonb,text) to service_role;
-select cron.schedule('iett-filo-only','* * * * *',$job$select net.http_post(url:='https://iemlfcanpqpvvwqmpqcx.supabase.co/functions/v1/iett-filo',headers:=jsonb_build_object('x-fleet',token),timeout_milliseconds:=38000) from iett_live.fleet_single where id=1 and iett_live.fleet_open(now()) and (attempted is null or attempted<now()-case when problem is null then interval '50 seconds' when problem='HTTP 429' then interval '1 hour' else interval '5 minutes' end)$job$);
