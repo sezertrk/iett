@@ -2,7 +2,9 @@
   "name": "iett-sefer",
   "main": "worker.mjs",
   "compatibility_date": "2025-09-01",
-  "workers_dev": true,
-  "triggers": {"crons":[]},
-  "d1_databases":[{"binding":"DB","database_name":"iett-sefer-db","database_id":"00000000-0000-0000-0000-000000000000"}]
+  "workers_dev": false,
+  "triggers": {
+    "crons": []
+  },
+  "preview_urls": false
 }
