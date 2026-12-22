@@ -2731,7 +2731,7 @@ const IettStreetMap = (() => {
   // Only store trip times and the along-route distance needed for the next observation.
   const book = new Map(), recentTrip = new Map(), liveTrips = new Set();
   const storagePrefix = 'iett.fleet.1.';
-  const maxTrips = 1200, dayMs = 86400000, resumeMs = 15 * 60000;
+  const maxTrips = 4000, dayMs = 86400000, resumeMs = 15 * 60000;
   const localDay = t => Math.floor((t + 10800000) / dayMs);
   const logDate = new Intl.DateTimeFormat('tr-TR', {timeZone:istanbul,day:'2-digit',month:'2-digit',year:'numeric'});
   const logClock = new Intl.DateTimeFormat('tr-TR', {timeZone:istanbul,hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -2745,7 +2745,7 @@ const IettStreetMap = (() => {
     const day = localDay(Date.now());
     if (cleanedDay === day && book.size <= maxTrips) return;
     cleanedDay = day;
-    const sorted = [...book.values()].sort((a,b)=>b.last-a.last);
+    const sorted = [...book.values()].sort((a,b)=>Number(!!Object.keys(b.events).length)-Number(!!Object.keys(a.events).length)||b.last-a.last);
     sorted.forEach((t,i) => {
       if (i < maxTrips && localDay(t.start) >= day-6) return;
       book.delete(t.key);
@@ -3066,6 +3066,28 @@ function observed(code,bus,dir,gps,old){
   const mappingKey='iett.manual.v1',priorityCodes=[],fleetLines=new Map(),assignments=new Map(),scanCache=new Map();
   const vehicleId=s=>String(s??'').trim().toUpperCase().replace(/[\s-]/g,'');
   let lastFrame=null,frameError='Takip için JSON seçin',loadedAt=0,missing=0,liveCount=0,unmapped=0,offPath=0,matchAge=600000,volatile=false;
+  function decodeLocal(data,modified){
+    if(!data||typeof data!=='object')throw Error('JSON nesnesi bekleniyor');
+    if(!Array.isArray(data.filo_son))return data;
+    const at=parseGpsTime(data.meta?.son_guncelleme)||modified;
+    const dict=data.eslesme_sozlugu||{},history=[];
+    for(const line of Object.values(data.hatlar||{})){
+      if(!Array.isArray(line?.araclar))continue;
+      for(const r of line.araclar){
+        if(!r?.kapino_norm||!r.guzergah_kodu)continue;
+        const ms=parseGpsTime(r.saat);
+        if(ms>at-86400000&&ms<=at+30000)history.push({...r,kapi_no_norm:r.kapino_norm,durum:'ESLESTI',ms});
+      }
+    }
+    const araclar=data.filo_son.filter(Boolean).map(r=>{
+      const id=r.kapino_norm||r.kapino_ham;
+      const ref=dict[id];
+      const hat_kodu=r.hat_kodu||ref?.hat_kodu,guzergah_kodu=r.guzergah_kodu||ref?.guzergah_kodu;
+      const valid=id&&hat_kodu&&guzergah_kodu&&r.eslesme_durumu!=='Eşleşmedi';
+      return {kapi_no_norm:id,hat_kodu,guzergah_kodu,durum:valid?'ESLESTI':'YOK',saat:r.saat,enlem:r.enlem,boylam:r.boylam};
+    });
+    return {uretim_epoch:at/1000,araclar,history:history.sort((a,b)=>a.ms-b.ms),eslesme_sozlugu:dict};
+  }
   function applyFile(data,persist,frame=null){
     if(!data||(!Array.isArray(data.araclar)&&!data.eslesme_sozlugu))throw Error('Eşleştirme listesi bulunamadı.');
     const entries=new Map(),conflicts=new Set(),lines=new Map();
@@ -3095,14 +3117,17 @@ function observed(code,bus,dir,gps,old){
     if(persist)try{
       localStorage.setItem(mappingKey,JSON.stringify({uretim_epoch:loadedAt/1000,aktif_ayarlar:{ttl_sn:matchAge/1000},araclar:[...entries].map(([kapi_no,m])=>({kapi_no,hat_kodu:m.code,guzergah_kodu:m.branch}))}));
     }catch{volatile=true;try{localStorage.removeItem(mappingKey)}catch{}}
+    const counts=new Map();
+    for(const {code} of entries.values())counts.set(code,(counts.get(code)||0)+1);
     const menu=get('mappedRoutes');menu.replaceChildren(new Option(lines.size+' eşleşen hat',''));
-    for(const code of [...lines.keys()].sort(collator.compare))menu.add(new Option(code+' · '+[...entries.values()].filter(m=>m.code===code).length+' araç',code));
+    for(const code of [...lines.keys()].sort(collator.compare))menu.add(new Option(code+' · '+counts.get(code)+' araç',code));
     menu.hidden=false;get('forgetMap').hidden=false;get('importError').textContent='';
     if(persist&&Array.isArray(data.araclar)&&loadedAt>Date.now()-604800000&&loadedAt<=Date.now()+30000){
-      for(const a of data.araclar){
+      for(const a of [...(Array.isArray(data.history)?data.history:[]),...data.araclar]){
         if(!a||a.durum!=='ESLESTI')continue;
-        const id=vehicleId(a.kapi_no_norm||a.kapi_no),m=assignments.get(id),gps=gpsAt(a.saat,loadedAt),lat=Number(a.enlem),lon=Number(a.boylam);
-        if(!m?.v||m.branch!==a.guzergah_kodu||!(gps>=loadedAt-300000&&gps<=Date.now()+30000&&lat>40.5&&lat<41.7&&lon>27.5&&lon<30.5))continue;
+        const id=vehicleId(a.kapi_no_norm||a.kapi_no),m=assignments.get(id),gps=Number.isFinite(a.ms)?a.ms:gpsAt(a.saat,loadedAt),lat=Number(a.enlem),lon=Number(a.boylam);
+        if(!m?.v||m.branch!==a.guzergah_kodu||!(gps>=loadedAt-(Number.isFinite(a.ms)?86400000:300000)&&gps<=Date.now()+30000&&lat>40.5&&lat<41.7&&lon>27.5&&lon<30.5))continue;
+        if(recentTrip.get(id)?.last>=gps)continue;
         const line=fleetLines.get(m.code);
         if(locate(measureRoute(line,m.v),lat,lon,null,180)!=null)trackBus(line,m.v,{kapino:id,route_code:m.code,route_variant:m.branch,direction_letter:m.branch.split('_')[1],source:'manual'},lat,lon,gps);
       }
@@ -3182,7 +3207,7 @@ function observed(code,bus,dir,gps,old){
   function watchState(){
     if(!handle)return;
     const old=!liveCount||!lastFrame||Date.now()-lastFrame.at>300000;
-    frameError='Dosya izleniyor · '+(old?'Güncel GPS bekleniyor':liveCount+' güncel GPS')+
+    frameError=(storageOK?'':'Depolama dolu veya kapalı · ')+'Dosya izleniyor · '+(old?'Güncel GPS bekleniyor':liveCount+' güncel GPS')+
       (lastFrame?' · Veri '+logClock.format(lastFrame.at):'');
     drawFleet();
   }
@@ -3193,12 +3218,13 @@ function observed(code,bus,dir,gps,old){
       if(version!==watchVersion)return;
       const sig=f.lastModified+'/'+f.size;
       if(sig!==lastSignature){
-        if(!f.size||f.size>32000000)throw Error();
+        if(!f.size||f.size>32000000)throw Error('Dosya boş veya 32 MB üzerinde');
         const raw=await f.text();
         if(version!==watchVersion)return;
-        const d=JSON.parse(raw.replace(/^\uFEFF/,''));
+        const d=decodeLocal(JSON.parse(raw.replace(/^\uFEFF/,'')),f.lastModified);
         const at=Date.parse(d.uretim_zamani_istanbul)||Number(d.uretim_epoch)*1000||f.lastModified;
-        if(!Array.isArray(d.araclar)||!d.araclar.length||at>Date.now()+30000)throw Error();
+        if(!Array.isArray(d.araclar)||!d.araclar.length)throw Error('filo_son veya araclar listesi yok');
+        if(at>Date.now()+30000)throw Error('Dosya zamanı ileride, cihaz saatini kontrol edin');
         const points=d.araclar.filter(a=>a&&a.durum==='ESLESTI').map(a=>[a.kapi_no_norm||a.kapi_no,a.saat,a.enlem,a.boylam]);
         if(!points.length){
           lastFrame=null;lastSignature='';frameError='Dosya izleniyor · Eşleşen araç yok';updateFleet();return;
@@ -3212,7 +3238,8 @@ function observed(code,bus,dir,gps,old){
       if(e.name==='NotAllowedError'){
         endWatch(false);frameError='Dosya erişimi için yeniden seçim yapın';drawFleet();return;
       }
-      frameError='Dosya okunamadı · Yeniden deneniyor';
+      const reason=e.name==='NotFoundError'?'Dosya bulunamadı':e.name==='SyntaxError'?'JSON yazımı tamamlanmadı veya biçim hatalı':e.name==='NotReadableError'?'Dosya yazılıyor veya kilitli':String(e.message||'Dosya okunamadı').slice(0,100);
+      frameError=reason+' · Yeniden deneniyor';
       if(lastFrame&&Date.now()-lastFrame.at>300000){lastFrame=null;updateFleet()}
       drawFleet();
     }finally{
@@ -3247,7 +3274,7 @@ function observed(code,bus,dir,gps,old){
   get('mapFile').onchange=async e=>{
     const f=e.target.files[0];e.target.value='';if(!f)return;
     endWatch();
-    try{if(f.size>32000000)throw Error();applyFile(JSON.parse((await f.text()).replace(/^\uFEFF/,'')),true)}
+    try{if(f.size>32000000)throw Error();applyFile(decodeLocal(JSON.parse((await f.text()).replace(/^\uFEFF/,'')),f.lastModified),true)}
     catch{get('importError').textContent='Dosya okunamadı. Geçerli eşleştirme JSON’u seçin.'}
   };
   get('forgetMap').onclick=()=>{
