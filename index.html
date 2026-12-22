@@ -1249,7 +1249,7 @@ footer a { text-underline-offset: 2px; }
       <span class="brand-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 12h14M8 19v2m8-2v2M9 7h6M8.5 15.5h.01m7 0h.01"/></svg></span>
       <div><h1>İETT Güzergâh Haritası</h1><p><span id="mappingState">Hat eşleştirme JSON dosyanızı yükleyin</span> <b role="alert" id="importError"></b></p></div>
     </div>
-    <div id="mappingTools"><button id="watchFile" type="button" class="download">Canlı dosya takibi</button><span id="browserState" role="status">Takip için JSON seçin</span><select id="mappedRoutes" aria-label="Eşleşen hatlar" hidden></select><button type="button" class="download" id="download">Eşleştirme yükle</button><button type="button" class="download" id="forgetMap" hidden>Kaldır</button><input id="mapFile" type="file" accept=".json,application/json" hidden></div>
+    <div id="mappingTools"><button type="button" class="download" id="watchFolder" title="iett_eslesme_cikti.json dosyasının bulunduğu klasörü seçin">Klasörü izle</button><button id="watchFile" type="button" class="download">Canlı dosya takibi</button><span id="browserState" role="status">Takip için JSON seçin</span><select id="mappedRoutes" aria-label="Eşleşen hatlar" hidden></select><button type="button" class="download" id="download">Eşleştirme yükle</button><button type="button" class="download" id="forgetMap" hidden>Kaldır</button><input id="mapFile" type="file" accept=".json,application/json" hidden></div>
   </header>
   <main>
     <section class="panel departures-top" aria-labelledby="nextDeparturesTitle">
@@ -1329,7 +1329,7 @@ footer a { text-underline-offset: 2px; }
     </section>
   </main>
   <dialog id="health" aria-labelledby="healthTitle"><header><h2 id="healthTitle">Sistem istatistikleri</h2><button id="healthRefresh">Yenile</button><button id="closeHealth">Kapat</button></header>
-<h3>Filo konumları · İBB</h3><dl id="pcStats"></dl><p id="pcNote"></p><p>Dosya takibi açıkken değişiklikler saniyede bir kontrol edilir. GPS verisini bilgisayarınızdaki program günceller. Dosyanızdaki araç, hat ve güzergâh kodları bu tarayıcıda saklanır. Hat ataması değiştiğinde dosyayı yenileyin. Konum saati beş dakikadan eski araçlar gizlenir. Eksik güzergâhlarda durak geçişi hesaplanmaz.</p></dialog>
+<h3>Filo konumları · İBB</h3><dl id="pcStats"></dl><p id="pcNote"></p><p>Klasörü izle ile iett_eslesme_cikti.json dosyasının bulunduğu klasörü seçin. Site yalnızca bu dosyayı saniyede bir kontrol eder. GPS verisini bilgisayarınızdaki program günceller. Dosyanızdaki araç, hat ve güzergâh kodları bu tarayıcıda saklanır. Hat ataması değiştiğinde dosyayı yenileyin. Konum saati beş dakikadan eski araçlar gizlenir. Eksik güzergâhlarda durak geçişi hesaplanmaz.</p></dialog>
 <dialog id="journal" aria-labelledby="journalTitle">
     <div class="journal-wrap">
       <div class="journal-top">
@@ -3180,7 +3180,28 @@ function observed(code,bus,dir,gps,old){
     }
     drawFleet();showVehicles();if(journal.open)renderBook();
   }
-  const watchButton=get('watchFile');
+  const watchButton=get('watchFile'),folderButton=get('watchFolder');
+  const outputName='iett_eslesme_cikti.json';
+  let pendingGrant=null;
+  folderButton.onclick=async()=>{
+    if(handle?.kind==='directory'){endWatch();return}
+    if(pendingGrant){
+      const folder=pendingGrant;pendingGrant=null;folderButton.textContent='Klasörü izle';
+      try{
+        if(await folder.requestPermission({mode:'read'})==='granted'){beginWatch(folder);return}
+      }catch{}
+      frameError='Erişim verilmedi. Klasörü tekrar seçin.';drawFleet();return;
+    }
+    if(!window.showDirectoryPicker){frameError='Klasör takibi için masaüstü Chrome kullanın';drawFleet();return}
+    try{
+      const folder=await window.showDirectoryPicker({mode:'read',id:'iett-source'});
+      beginWatch(folder);
+      fileStore('put',folder).catch(()=>{});
+    }catch(e){
+      if(e.name!=='AbortError'){frameError='Klasör izni alınamadı';drawFleet()}
+    }
+  };
+
   let handle=null,watchTimer,watchVersion=0,lastSignature='',lastCheck=0;
   function fileStore(action,value){
     return new Promise((resolve,reject)=>{
@@ -3199,7 +3220,7 @@ function observed(code,bus,dir,gps,old){
   }
   function endWatch(forget=true){
     ++watchVersion;clearTimeout(watchTimer);handle=null;lastSignature='';lastFrame=null;
-    watchButton.textContent='Canlı dosya takibi';
+    pendingGrant=null;folderButton.textContent='Klasörü izle';watchButton.textContent='Canlı dosya takibi';
     frameError='Dosya takibi durduruldu';
     if(forget)fileStore('delete').catch(()=>{});
     updateFleet();
@@ -3207,14 +3228,16 @@ function observed(code,bus,dir,gps,old){
   function watchState(){
     if(!handle)return;
     const old=!liveCount||!lastFrame||Date.now()-lastFrame.at>300000;
-    frameError=(storageOK?'':'Depolama dolu veya kapalı · ')+'Dosya izleniyor · '+(old?'Güncel GPS bekleniyor':liveCount+' güncel GPS')+
+    frameError=(storageOK?'':'Depolama dolu veya kapalı · ')+(handle.kind==='directory'?'Klasör izleniyor · ':'Dosya izleniyor · ')+(old?'Güncel GPS bekleniyor':liveCount+' güncel GPS')+
       (lastFrame?' · Veri '+logClock.format(lastFrame.at):'');
     drawFleet();
   }
   async function followFile(version){
     if(!handle||version!==watchVersion)return;
     try{
-      const f=await handle.getFile();
+      const source=handle.kind==='directory'?await handle.getFileHandle(outputName,{create:false}):handle;
+      if(version!==watchVersion)return;
+      const f=await source.getFile();
       if(version!==watchVersion)return;
       const sig=f.lastModified+'/'+f.size;
       if(sig!==lastSignature){
@@ -3238,8 +3261,8 @@ function observed(code,bus,dir,gps,old){
       if(e.name==='NotAllowedError'){
         endWatch(false);frameError='Dosya erişimi için yeniden seçim yapın';drawFleet();return;
       }
-      const reason=e.name==='NotFoundError'?'Dosya bulunamadı':e.name==='SyntaxError'?'JSON yazımı tamamlanmadı veya biçim hatalı':e.name==='NotReadableError'?'Dosya yazılıyor veya kilitli':String(e.message||'Dosya okunamadı').slice(0,100);
-      frameError=reason+' · Yeniden deneniyor';
+      const reason=e.name==='NotFoundError'?(handle.kind==='directory'?outputName+' bekleniyor':'Dosya bulunamadı, klasörü izleyin'):e.name==='SyntaxError'?'JSON yazımı tamamlanmadı veya biçim hatalı':e.name==='NotReadableError'?'Dosya yazılıyor veya kilitli':String(e.message||'Dosya okunamadı').slice(0,100);
+      lastSignature='';frameError=reason+' · Yeniden deneniyor';
       if(lastFrame&&Date.now()-lastFrame.at>300000){lastFrame=null;updateFleet()}
       drawFleet();
     }finally{
@@ -3247,11 +3270,13 @@ function observed(code,bus,dir,gps,old){
     }
   }
   function beginWatch(h){
-    clearTimeout(watchTimer);handle=h;lastSignature='';watchButton.textContent='Takibi durdur';
-    frameError='Dosya okunuyor';drawFleet();followFile(++watchVersion);
+    clearTimeout(watchTimer);handle=h;lastSignature='';lastFrame=null;pendingGrant=null;
+    folderButton.textContent=h.kind==='directory'?'Takibi durdur':'Klasörü izle';
+    watchButton.textContent=h.kind==='directory'?'Canlı dosya takibi':'Takibi durdur';
+    frameError='Dosya okunuyor';updateFleet();followFile(++watchVersion);
   }
   watchButton.onclick=async()=>{
-    if(handle){endWatch();return}
+    if(handle?.kind==='file'){endWatch();return}
     if(!window.showOpenFilePicker){frameError='Dosya takibi için masaüstü Chrome kullanın';drawFleet();return}
     try{
       const [h]=await showOpenFilePicker({multiple:false,types:[{description:'İETT JSON',accept:{'application/json':['.json']}}]});
@@ -3266,7 +3291,9 @@ function observed(code,bus,dir,gps,old){
       const state=await h.queryPermission({mode:'read'});
       if(watchVersion)return;
       if(state==='granted')beginWatch(h);
-      else{frameError='Takip için JSON dosyasını yeniden seçin';drawFleet()}
+      else if(state==='prompt'&&h.kind==='directory'){
+        pendingGrant=h;folderButton.textContent='Takibe devam et';frameError='Klasör okuma izni bekleniyor';drawFleet();
+      }else{frameError='Takip için dosyayı veya klasörü yeniden seçin';drawFleet()}
     }catch{}
   }
   get('download').onclick=()=>get('mapFile').click();
