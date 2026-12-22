@@ -1329,7 +1329,7 @@ footer a { text-underline-offset: 2px; }
     </section>
   </main>
   <dialog id="health" aria-labelledby="healthTitle"><header><h2 id="healthTitle">Sistem istatistikleri</h2><button id="healthRefresh">Yenile</button><button id="closeHealth">Kapat</button></header>
-<h3>Filo konumları · İBB</h3><dl id="pcStats"></dl><p id="pcNote"></p><p>Klasörü izle ile iett_eslesme_cikti.json dosyasının bulunduğu klasörü seçin. Site yalnızca bu dosyayı saniyede bir kontrol eder. GPS verisini bilgisayarınızdaki program günceller. Dosyanızdaki araç, hat ve güzergâh kodları bu tarayıcıda saklanır. Hat ataması değiştiğinde dosyayı yenileyin. Konum saati beş dakikadan eski araçlar gizlenir. Eksik güzergâhlarda durak geçişi hesaplanmaz.</p></dialog>
+<h3>Filo konumları · İBB</h3><dl id="pcStats"></dl><p id="pcNote"></p><p>Klasörü izle ile iett_eslesme_cikti.json dosyasının bulunduğu klasörü seçin. Site yalnızca bu dosyayı yaklaşık 65 ms aralıklarla kontrol eder. GPS verisini bilgisayarınızdaki program günceller. Dosyanızdaki araç, hat ve güzergâh kodları bu tarayıcıda saklanır. Hat ataması değiştiğinde dosyayı yenileyin. Konum saati beş dakikadan eski araçlar gizlenir. Eksik güzergâhlarda durak geçişi hesaplanmaz.</p></dialog>
 <dialog id="journal" aria-labelledby="journalTitle">
     <div class="journal-wrap">
       <div class="journal-top">
@@ -3068,7 +3068,8 @@ function observed(code,bus,dir,gps,old){
   let lastFrame=null,frameError='Takip için JSON seçin',loadedAt=0,missing=0,liveCount=0,unmapped=0,offPath=0,matchAge=600000,volatile=false;
   function decodeLocal(data,modified){
     if(!data||typeof data!=='object')throw Error('JSON nesnesi bekleniyor');
-    if(!Array.isArray(data.filo_son))return data;
+    if(Array.isArray(data.araclar)&&data.araclar.length&&!data.filo_son?.length)return data;
+    if(!data.filo_son&&!data.hatlar)return data;
     const at=parseGpsTime(data.meta?.son_guncelleme)||modified;
     const dict=data.eslesme_sozlugu||{},history=[];
     for(const line of Object.values(data.hatlar||{})){
@@ -3076,8 +3077,17 @@ function observed(code,bus,dir,gps,old){
       for(const r of line.araclar){
         if(!r?.kapino_norm||!r.guzergah_kodu)continue;
         const ms=parseGpsTime(r.saat);
-        if(ms>at-86400000&&ms<=at+30000)history.push({...r,kapi_no_norm:r.kapino_norm,durum:'ESLESTI',ms});
+        if(ms>at-86400000&&ms<=at+30000)history.push({kapi_no_norm:r.kapino_norm,hat_kodu:line.hat_kodu||r.guzergah_kodu.split('_')[0],guzergah_kodu:r.guzergah_kodu,durum:'ESLESTI',ms,saat:r.saat,enlem:r.enlem,boylam:r.boylam});
       }
+    }
+    history.sort((a,b)=>a.ms-b.ms);
+    if(data.filo_son&&!Array.isArray(data.filo_son)&&typeof data.filo_son==='object'){
+      const fleet=data.filo_son;
+      data.filo_son=Array.isArray(fleet.araclar)?fleet.araclar:Object.entries(fleet).filter(([,v])=>v&&typeof v==='object'&&v.saat).map(([id,v])=>({kapino_norm:id,...v}));
+    }
+    if(!Array.isArray(data.filo_son)||!data.filo_son.length){
+      const recent=new Map(history.map(a=>[a.kapi_no_norm,a]));
+      return {uretim_epoch:at/1000,partial:true,araclar:[...recent.values()],history,eslesme_sozlugu:dict};
     }
     const araclar=data.filo_son.filter(Boolean).map(r=>{
       const id=r.kapino_norm||r.kapino_ham;
@@ -3086,7 +3096,7 @@ function observed(code,bus,dir,gps,old){
       const valid=id&&hat_kodu&&guzergah_kodu&&r.eslesme_durumu!=='Eşleşmedi';
       return {kapi_no_norm:id,hat_kodu,guzergah_kodu,durum:valid?'ESLESTI':'YOK',saat:r.saat,enlem:r.enlem,boylam:r.boylam};
     });
-    return {uretim_epoch:at/1000,araclar,history:history.sort((a,b)=>a.ms-b.ms),eslesme_sozlugu:dict};
+    return {uretim_epoch:at/1000,araclar,history,eslesme_sozlugu:dict};
   }
   function applyFile(data,persist,frame=null){
     if(!data||(!Array.isArray(data.araclar)&&!data.eslesme_sozlugu))throw Error('Eşleştirme listesi bulunamadı.');
@@ -3102,7 +3112,7 @@ function observed(code,bus,dir,gps,old){
     for(const r of data.araclar||[])if(r)add(r.kapi_no_norm||r.kapi_no,r);
     for(const id of conflicts)entries.delete(id);
     if(!entries.size||entries.size>15000)throw Error('Geçerli araç ve hat eşleşmesi bulunamadı.');
-    for(const {code} of entries.values())if(!lines.has(code))lines.set(code,makeSelection(routeByCode.get(code)));
+    for(const {code} of entries.values())if(!lines.has(code))lines.set(code,fleetLines.get(code)||makeSelection(routeByCode.get(code)));
     lastFrame=frame;assignments.clear();fleetLines.clear();missing=0;
     for(const [code,line] of lines)fleetLines.set(code,line);
     for(const [id,m] of entries){
@@ -3123,18 +3133,22 @@ function observed(code,bus,dir,gps,old){
     for(const code of [...lines.keys()].sort(collator.compare))menu.add(new Option(code+' · '+counts.get(code)+' araç',code));
     menu.hidden=false;get('forgetMap').hidden=false;get('importError').textContent='';
     if(persist&&Array.isArray(data.araclar)&&loadedAt>Date.now()-604800000&&loadedAt<=Date.now()+30000){
-      for(const a of [...(Array.isArray(data.history)?data.history:[]),...data.araclar]){
+      recordPoints([...(Array.isArray(data.history)?data.history:[]),...data.araclar],loadedAt);
+    }
+    updateFleet();
+  }
+  function recordPoints(observations,at){
+      for(const a of observations){
         if(!a||a.durum!=='ESLESTI')continue;
-        const id=vehicleId(a.kapi_no_norm||a.kapi_no),m=assignments.get(id),gps=Number.isFinite(a.ms)?a.ms:gpsAt(a.saat,loadedAt),lat=Number(a.enlem),lon=Number(a.boylam);
-        if(!m?.v||m.branch!==a.guzergah_kodu||!(gps>=loadedAt-(Number.isFinite(a.ms)?86400000:300000)&&gps<=Date.now()+30000&&lat>40.5&&lat<41.7&&lon>27.5&&lon<30.5))continue;
+        const id=vehicleId(a.kapi_no_norm||a.kapi_no),m=assignments.get(id),gps=Number.isFinite(a.ms)?a.ms:gpsAt(a.saat,at),lat=Number(a.enlem),lon=Number(a.boylam);
+        if(!m?.v||m.branch!==a.guzergah_kodu||!(gps>=at-(Number.isFinite(a.ms)?86400000:300000)&&gps<=Date.now()+30000&&lat>40.5&&lat<41.7&&lon>27.5&&lon<30.5))continue;
         if(recentTrip.get(id)?.last>=gps)continue;
         const line=fleetLines.get(m.code);
         if(locate(measureRoute(line,m.v),lat,lon,null,180)!=null)trackBus(line,m.v,{kapino:id,route_code:m.code,route_variant:m.branch,direction_letter:m.branch.split('_')[1],source:'manual'},lat,lon,gps);
       }
-    }
-    updateFleet();
   }
   function gpsAt(raw,at){
+    if(Number.isFinite(raw))return raw;
     const m=/^(\d\d?):(\d\d):(\d\d)$/.exec(String(raw));
     if(!m||+m[1]>23||+m[2]>59||+m[3]>59)return NaN;
     let ts=Math.floor((at+10800000)/86400000)*86400000-10800000+(+m[1]*3600 + +m[2]*60 + +m[3])*1000;
@@ -3202,7 +3216,7 @@ function observed(code,bus,dir,gps,old){
     }
   };
 
-  let handle=null,watchTimer,watchVersion=0,lastSignature='',lastCheck=0;
+  let handle=null,watchTimer,watchVersion=0;
   function fileStore(action,value){
     return new Promise((resolve,reject)=>{
       const req=indexedDB.open('iett-local-source',1);
@@ -3219,7 +3233,7 @@ function observed(code,bus,dir,gps,old){
     });
   }
   function endWatch(forget=true){
-    ++watchVersion;clearTimeout(watchTimer);handle=null;lastSignature='';lastFrame=null;
+    ++watchVersion;stopReader();handle=null;lastFrame=null;
     pendingGrant=null;folderButton.textContent='Klasörü izle';watchButton.textContent='Canlı dosya takibi';
     frameError='Dosya takibi durduruldu';
     if(forget)fileStore('delete').catch(()=>{});
@@ -3232,45 +3246,98 @@ function observed(code,bus,dir,gps,old){
       (lastFrame?' · Veri '+logClock.format(lastFrame.at):'');
     drawFleet();
   }
-  async function followFile(version){
-    if(!handle||version!==watchVersion)return;
-    try{
-      const source=handle.kind==='directory'?await handle.getFileHandle(outputName,{create:false}):handle;
-      if(version!==watchVersion)return;
-      const f=await source.getFile();
-      if(version!==watchVersion)return;
-      const sig=f.lastModified+'/'+f.size;
-      if(sig!==lastSignature){
-        if(!f.size||f.size>32000000)throw Error('Dosya boş veya 32 MB üzerinde');
-        const raw=await f.text();
-        if(version!==watchVersion)return;
-        const d=decodeLocal(JSON.parse(raw.replace(/^\uFEFF/,'')),f.lastModified);
-        const at=Date.parse(d.uretim_zamani_istanbul)||Number(d.uretim_epoch)*1000||f.lastModified;
-        if(!Array.isArray(d.araclar)||!d.araclar.length)throw Error('filo_son veya araclar listesi yok');
-        if(at>Date.now()+30000)throw Error('Dosya zamanı ileride, cihaz saatini kontrol edin');
-        const points=d.araclar.filter(a=>a&&a.durum==='ESLESTI').map(a=>[a.kapi_no_norm||a.kapi_no,a.saat,a.enlem,a.boylam]);
-        if(!points.length){
-          lastFrame=null;lastSignature='';frameError='Dosya izleniyor · Eşleşen araç yok';updateFleet();return;
-        }
-        applyFile(d,true,{at,points,via:'Yerel dosya'});
-        lastSignature=sig;lastCheck=Date.now();
-      }else if(Date.now()-lastCheck>=10000){lastCheck=Date.now();updateFleet()}
-      watchState();
-    }catch(e){
-      if(version!==watchVersion)return;
-      if(e.name==='NotAllowedError'){
-        endWatch(false);frameError='Dosya erişimi için yeniden seçim yapın';drawFleet();return;
-      }
-      const reason=e.name==='NotFoundError'?(handle.kind==='directory'?outputName+' bekleniyor':'Dosya bulunamadı, klasörü izleyin'):e.name==='SyntaxError'?'JSON yazımı tamamlanmadı veya biçim hatalı':e.name==='NotReadableError'?'Dosya yazılıyor veya kilitli':String(e.message||'Dosya okunamadı').slice(0,100);
-      lastSignature='';frameError=reason+' · Yeniden deneniyor';
-      if(lastFrame&&Date.now()-lastFrame.at>300000){lastFrame=null;updateFleet()}
-      drawFleet();
-    }finally{
-      if(version===watchVersion&&handle)watchTimer=setTimeout(()=>followFile(version),1000);
+  // This function runs in a dedicated worker. Only one snapshot can be in
+  // transit; a newer valid snapshot may replace the waiting snapshot.
+  function filePump(){
+    let source,filename,waiting=null,busy=false,lastSig='',lastRead=0,failedAt=0,notice=0,lastDigest='';
+    function send(){
+      if(!waiting||busy)return;
+      busy=true;postMessage(waiting);waiting=null;
     }
+    async function tick(){
+      let delay=65;
+      try{
+        const h=source.kind==='directory'?await source.getFileHandle(filename,{create:false}):source;
+        const f=await h.getFile(),sig=f.lastModified+'/'+f.size;
+        if(!f.size)throw Error('Dosya yazılıyor');
+        if(failedAt&&sig===lastSig&&Date.now()-lastRead<500)return;
+        if(f.size>32000000){delay=1000;throw Error('Dosya 32 MB üzerinde')}
+        if(!failedAt&&sig===lastSig&&Date.now()-lastRead<2500)return;
+        const bytes=await f.arrayBuffer();
+        if(bytes.byteLength!==f.size)throw Error('Dosya değişti');
+        const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
+        if(hash===lastDigest){
+          lastSig=sig;lastRead=Date.now();
+          if(failedAt)postMessage({ok:true});
+          failedAt=0;return;
+        }
+        lastSig=sig;lastRead=Date.now();
+        const raw=JSON.parse(new TextDecoder().decode(bytes));
+        const d=decodeLocal(raw,f.lastModified);
+        const at=Date.parse(d.uretim_zamani_istanbul)||Number(d.uretim_epoch)*1000||f.lastModified;
+        if(at>Date.now()+30000)throw Error('Cihaz saatini kontrol edin');
+        if(!Array.isArray(d.araclar)||!d.araclar.length)throw Error('Araç listesi bekleniyor');
+        const points=d.araclar.filter(a=>a?.durum==='ESLESTI'&&a.saat&&Number(a.enlem)&&Number(a.boylam))
+          .map(a=>[a.kapi_no_norm||a.kapi_no,a.ms||a.saat,a.enlem,a.boylam]);
+        if(!points.length)throw Error('Eşleşmiş GPS bekleniyor');
+        lastSig=sig;lastRead=Date.now();lastDigest=hash;failedAt=0;
+        if(!d.partial||!waiting||waiting.d.partial)waiting={d,at,points};
+        send();
+      }catch(e){
+        const now=Date.now();
+        failedAt ||= now;
+        const permanent=e.name==='NotAllowedError';
+        if(permanent||((now-failedAt>1500)&&now-notice>=2000)){
+          notice=now;
+          const reason=e.name==='NotFoundError'?filename+' bekleniyor':e.name==='SyntaxError'?'JSON yazımı tamamlanmadı':e.name==='NotReadableError'?'Dosya yazılıyor veya kilitli':String(e.message).slice(0,100);
+          postMessage({reason,permanent});
+        }
+        if(delay!==1000)delay=now-failedAt<1500?25:120;
+      }finally{setTimeout(tick,delay)}
+    }
+    onmessage=({data})=>{
+      if(data.ack){busy=false;send();return}
+      source=data.source;filename=data.filename;tick();
+    };
+  }
+  let reader=null;
+  function stopReader(){
+    reader?.terminate();reader=null;clearInterval(watchTimer);
+  }
+  function followFile(version){
+    const script=[parseGpsTime.toString(),decodeLocal.toString(),'('+filePump.toString()+')()'].join('\n');
+    const url=URL.createObjectURL(new Blob([script],{type:'text/javascript'}));
+    try{reader=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    const active=reader;
+    let problem='',lastUpdate=0;
+    const report=()=>{
+      if(!lastUpdate||Date.now()-lastUpdate>=10000){lastUpdate=Date.now();updateFleet()}
+      if(problem){frameError=problem+(lastFrame?' · Son veri '+logClock.format(lastFrame.at):'')+' · Takip sürüyor';drawFleet()}
+      else if(lastFrame)watchState();
+    };
+    active.onerror=()=>{if(version===watchVersion){problem='Okuyucu başlatılamadı. Takibi yeniden başlatın';report()}};
+    active.onmessage=({data})=>{
+      if(version!==watchVersion)return;
+      if(data.permanent){endWatch(false);frameError='Dosya erişimi için yeniden seçim yapın';drawFleet();return}
+      if(data.reason||data.ok){problem=data.reason||'';report();return}
+      try{
+        const {d,at,points}=data;
+        if(lastFrame&&at<lastFrame.at&&(!lastFrame.partial||d.partial))return;
+        if(d.partial&&lastFrame&&!lastFrame.partial&&Date.now()-lastFrame.at<300000){
+          recordPoints(d.history,at);
+          problem='Hat gözlemleri kaydediliyor · Filo listesi bekleniyor';report();return;
+        }
+        applyFile(d,true,{at,points,partial:!!d.partial,via:'Yerel dosya'});
+        problem=d.partial?'Hat konumları alındı · Filo listesi bekleniyor':'';
+        lastUpdate=Date.now();report();
+      }catch(e){problem=String(e.message).slice(0,100);report()}
+      finally{active.postMessage({ack:true})}
+    };
+    active.postMessage({source:handle,filename:outputName});
+    watchTimer=setInterval(report,10000);
   }
   function beginWatch(h){
-    clearTimeout(watchTimer);handle=h;lastSignature='';lastFrame=null;pendingGrant=null;
+    stopReader();handle=h;lastFrame=null;pendingGrant=null;
     folderButton.textContent=h.kind==='directory'?'Takibi durdur':'Klasörü izle';
     watchButton.textContent=h.kind==='directory'?'Canlı dosya takibi':'Takibi durdur';
     frameError='Dosya okunuyor';updateFleet();followFile(++watchVersion);
